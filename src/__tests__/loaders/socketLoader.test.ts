@@ -11,6 +11,7 @@ vi.mock('../../services/session', () => ({
 vi.mock('../../services/presenceStore', () => ({
   presenceStore: {
     getSocketEntries: vi.fn().mockReturnValue([]),
+    hasUser: vi.fn().mockReturnValue(false),
     add: vi.fn(),
     get: vi.fn().mockReturnValue([]),
     removeSocket: vi.fn(),
@@ -94,6 +95,7 @@ describe('loadSocket — join-room token auth', () => {
   let joinRoomHandler: ((payload: unknown) => Promise<void>) | null = null;
   let socketJoin: ReturnType<typeof vi.fn>;
   let socketEmit: ReturnType<typeof vi.fn>;
+  let roomEmit: ReturnType<typeof vi.fn>;
   let warnSpy: ReturnType<typeof vi.fn>;
   let clientSessionFindUnique: ReturnType<typeof vi.fn>;
   let socketCounter = 0;
@@ -133,6 +135,7 @@ describe('loadSocket — join-room token auth', () => {
     socketCounter++;
     socketJoin = vi.fn();
     socketEmit = vi.fn();
+    roomEmit = vi.fn();
     warnSpy = vi.fn();
     (global as Record<string, unknown>).logger = {
       debug: vi.fn(),
@@ -148,6 +151,7 @@ describe('loadSocket — join-room token auth', () => {
       }),
       emit: socketEmit,
       join: socketJoin,
+      to: vi.fn().mockReturnValue({ emit: roomEmit }),
     };
     connectionHandler!(socket);
     clientSessionFindUnique.mockReset();
@@ -212,6 +216,22 @@ describe('loadSocket — join-room token auth', () => {
     await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
     expect(socketJoin).toHaveBeenCalledTimes(1);
     expect(socketEmit).toHaveBeenCalledWith('auth:error', expect.objectContaining({ reason: 'rate_limited' }));
+  });
+
+  it('first socket of a user → userJoined broadcast to the room', async () => {
+    clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(roomEmit).toHaveBeenCalledWith('userJoined', expect.objectContaining({ id: 'u1' }));
+    expect(socketEmit).not.toHaveBeenCalledWith('auth:error', expect.anything());
+  });
+
+  it('second socket of a user already present → no userJoined broadcast', async () => {
+    const { presenceStore } = await import('../../services/presenceStore');
+    vi.mocked(presenceStore.hasUser).mockReturnValueOnce(true);
+    clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(socketJoin).toHaveBeenCalled();
+    expect(roomEmit).not.toHaveBeenCalled();
   });
 
   it('hashToken is called with the provided token string', async () => {

@@ -72,13 +72,20 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
       for (const { guildId, discordUserId } of entries) {
         const key = `${guildId}:${discordUserId}`;
         const existing = disconnectTimers.get(key);
-        if (existing) clearTimeout(existing.timer);
+        if (existing) {
+          // Another socket of this user is already leaving: drop it now so it is not left behind.
+          clearTimeout(existing.timer);
+          presenceStore.removeSocket(existing.socketId);
+        }
 
         const capturedSocketId = socket.id;
         const timer = setTimeout(() => {
           disconnectTimers.delete(key);
           presenceStore.removeSocket(capturedSocketId);
-          fastify.io.to(`${ROOM_PREFIX}${guildId}`).emit('userLeft', { id: discordUserId });
+          // The user may still be connected through another socket (overlay + OBS local server).
+          if (!presenceStore.hasUser(guildId, discordUserId)) {
+            fastify.io.to(`${ROOM_PREFIX}${guildId}`).emit('userLeft', { id: discordUserId });
+          }
           presenceSse.push(presenceStore.getAll());
         }, DISCONNECT_DEBOUNCE_MS);
 
@@ -147,27 +154,25 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
 
         const key = `${guildId}:${session.discordUserId}`;
         const pending = disconnectTimers.get(key);
-
         if (pending) {
-          // Reconnect within debounce window — cancel departure, no delta events emitted
+          // Reconnect within the debounce window: cancel the departure, no delta event.
           clearTimeout(pending.timer);
           disconnectTimers.delete(key);
           presenceStore.removeSocket(pending.socketId);
-          presenceStore.add(guildId, socket.id, session.discordUserId, session.displayName, avatarUrl);
-          socket.emit('presence:update', presenceStore.get(guildId));
-        } else {
-          presenceStore.add(guildId, socket.id, session.discordUserId, session.displayName, avatarUrl);
-          const users = presenceStore.get(guildId);
-          const thisUser = users.find((u) => u.id === session.discordUserId);
-          const connectedAt = thisUser?.connectedAt ?? Date.now();
-          // Send full snapshot to joining socket only
-          socket.emit('presence:update', users);
+        }
+        const wasPresent = pending !== undefined || presenceStore.hasUser(guildId, session.discordUserId);
+
+        presenceStore.add(guildId, socket.id, session.discordUserId, session.displayName, avatarUrl);
+        const users = presenceStore.get(guildId);
+        // Send full snapshot to joining socket only
+        socket.emit('presence:update', users);
+        if (!wasPresent) {
           // Broadcast delta to all other room members
           socket.to(roomId).emit('userJoined', {
             id: session.discordUserId,
             displayName: session.displayName,
             avatarUrl,
-            connectedAt,
+            connectedAt: users.find((u) => u.id === session.discordUserId)?.connectedAt ?? Date.now(),
           });
         }
         presenceSse.push(presenceStore.getAll());
