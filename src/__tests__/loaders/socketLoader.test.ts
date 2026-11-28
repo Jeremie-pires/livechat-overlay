@@ -93,6 +93,7 @@ describe('loadSocket — join-room token auth', () => {
   let connectionHandler: ((socket: unknown) => void) | null = null;
   let joinRoomHandler: ((payload: unknown) => Promise<void>) | null = null;
   let socketJoin: ReturnType<typeof vi.fn>;
+  let socketEmit: ReturnType<typeof vi.fn>;
   let warnSpy: ReturnType<typeof vi.fn>;
   let clientSessionFindUnique: ReturnType<typeof vi.fn>;
   let socketCounter = 0;
@@ -131,6 +132,7 @@ describe('loadSocket — join-room token auth', () => {
   beforeEach(() => {
     socketCounter++;
     socketJoin = vi.fn();
+    socketEmit = vi.fn();
     warnSpy = vi.fn();
     (global as Record<string, unknown>).logger = {
       debug: vi.fn(),
@@ -144,7 +146,7 @@ describe('loadSocket — join-room token auth', () => {
       on: vi.fn().mockImplementation((event: string, cb: unknown) => {
         if (event === 'join-room') joinRoomHandler = cb as (p: unknown) => Promise<void>;
       }),
-      emit: vi.fn(),
+      emit: socketEmit,
       join: socketJoin,
     };
     connectionHandler!(socket);
@@ -183,6 +185,33 @@ describe('loadSocket — join-room token auth', () => {
     clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'User1' });
     await joinRoomHandler!({ id: 'production:messages-123456789', token: 'valid-token' });
     expect(socketJoin).toHaveBeenCalledWith('production:messages-123456789');
+  });
+
+  it('wrong environment prefix → auth:error with reason bad_room', async () => {
+    await joinRoomHandler!({ id: 'staging:messages-123456789', token: 'tok' });
+    expect(socketJoin).not.toHaveBeenCalled();
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', expect.objectContaining({ reason: 'bad_room' }));
+  });
+
+  it('invalid token → auth:error with reason invalid_token', async () => {
+    clientSessionFindUnique.mockResolvedValue(null);
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'unknown' });
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', { reason: 'invalid_token', message: 'Invalid token' });
+  });
+
+  it('DB error → auth:error with reason server_error', async () => {
+    clientSessionFindUnique.mockRejectedValue(new Error('db locked'));
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(socketJoin).not.toHaveBeenCalled();
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', expect.objectContaining({ reason: 'server_error' }));
+  });
+
+  it('second join within 5 s → auth:error with reason rate_limited', async () => {
+    clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(socketJoin).toHaveBeenCalledTimes(1);
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', expect.objectContaining({ reason: 'rate_limited' }));
   });
 
   it('hashToken is called with the provided token string', async () => {

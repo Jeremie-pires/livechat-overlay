@@ -48,6 +48,8 @@ export async function broadcastServerStatus(io: FastifyCustomInstance['io']): Pr
   }
 }
 
+type JoinRejectReason = 'rate_limited' | 'bad_room' | 'token_required' | 'invalid_token' | 'server_error';
+
 type JoinRoomPayload = string | { id: string; token?: string };
 
 const disconnectTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; socketId: string }>();
@@ -84,15 +86,20 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
       }
     });
 
+    // Every rejected join is answered: a silent drop leaves the client "connected" but out of its room.
+    const rejectJoin = (reason: JoinRejectReason, message: string) => socket.emit('auth:error', { reason, message });
+
     socket.on('join-room', async (payload: JoinRoomPayload) => {
       if (isRateLimited(socket.id, 'join-room', 5000)) {
         logger.warn(`[Socket] join-room rate limited for socket ${socket.id}`);
+        rejectJoin('rate_limited', 'Too many join attempts, retry in a few seconds');
         return;
       }
 
       const rawId = typeof payload === 'string' ? payload : (payload as Record<string, unknown>)?.id;
       if (typeof rawId !== 'string' || rawId.length === 0 || rawId.length > 200) {
         logger.warn(`[Socket] Invalid join-room payload from ${socket.id}`);
+        rejectJoin('bad_room', 'Invalid room');
         return;
       }
       const roomId = rawId;
@@ -100,18 +107,20 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
 
       if (!roomId.startsWith(ROOM_PREFIX)) {
         logger.warn(`[Socket] Rejected join to unauthorized room: ${roomId} (socket: ${socket.id})`);
+        rejectJoin('bad_room', 'This client does not match the server environment');
         return;
       }
 
       const guildId = roomId.slice(ROOM_PREFIX.length);
       if (!guildId || !/^\d+$/.test(guildId)) {
         logger.warn(`[Socket] Rejected join with invalid guildId: "${guildId}"`);
+        rejectJoin('bad_room', 'Invalid server id');
         return;
       }
 
       if (!token) {
         logger.warn(`[Socket] join-room rejected — token required (socket: ${socket.id}, guild: ${guildId})`);
-        socket.emit('auth:error', { message: 'Token required' });
+        rejectJoin('token_required', 'Token required');
         return;
       }
 
@@ -119,7 +128,7 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
         const session = await prisma.clientSession.findUnique({ where: { tokenHash: hashToken(token) } });
         if (!session || session.guildId !== guildId) {
           logger.warn(`[Socket] join-room rejected — invalid token for guild "${guildId}" (socket: ${socket.id})`);
-          socket.emit('auth:error', { message: 'Invalid token' });
+          rejectJoin('invalid_token', 'Invalid token');
           return;
         }
 
@@ -164,6 +173,7 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
         presenceSse.push(presenceStore.getAll());
       } catch (err) {
         logger.error(err, '[Socket] Failed to validate client session for join-room');
+        rejectJoin('server_error', 'Server error, reconnect in a moment');
       }
     });
 
