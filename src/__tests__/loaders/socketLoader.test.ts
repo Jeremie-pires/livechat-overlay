@@ -192,3 +192,60 @@ describe('loadSocket — join-room token auth', () => {
     expect(vi.mocked(hashToken)).toHaveBeenCalledWith('mytoken');
   });
 });
+
+// ── server:status broadcast (a socket connected before the bot was ready must turn green) ──
+
+describe('broadcastServerStatus', () => {
+  const READY = 0;
+  const DISCONNECTED = 5;
+
+  function setDiscordClient(ready: boolean, shardStatuses: number[]) {
+    (global as Record<string, unknown>).discordClient = {
+      isReady: () => ready,
+      ws: { shards: shardStatuses.map((status) => ({ status })) },
+    };
+  }
+
+  beforeEach(() => {
+    (global as Record<string, unknown>).prisma = {
+      stats: { findUnique: vi.fn().mockResolvedValue({ silentMode: false }) },
+    };
+    (global as Record<string, unknown>).logger = { error: vi.fn() };
+  });
+
+  it('a socket that got botOnline: false before ready receives botOnline: true once ready', async () => {
+    const { broadcastServerStatus } = await import('../../loaders/socketLoader');
+    const io = { emit: vi.fn() };
+
+    setDiscordClient(false, [READY]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+    setDiscordClient(true, [READY]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+
+    expect(io.emit).toHaveBeenNthCalledWith(1, 'server:status', { botOnline: false, maintenance: false });
+    expect(io.emit).toHaveBeenNthCalledWith(2, 'server:status', { botOnline: true, maintenance: false });
+  });
+
+  it('reports the bot offline when a shard is disconnected for good', async () => {
+    const { broadcastServerStatus } = await import('../../loaders/socketLoader');
+    const io = { emit: vi.fn() };
+
+    setDiscordClient(true, [READY, DISCONNECTED]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+
+    expect(io.emit).toHaveBeenCalledWith('server:status', { botOnline: false, maintenance: false });
+  });
+
+  it('logs and emits nothing when the stats lookup fails', async () => {
+    const { broadcastServerStatus } = await import('../../loaders/socketLoader');
+    const io = { emit: vi.fn() };
+    (global as Record<string, unknown>).prisma = {
+      stats: { findUnique: vi.fn().mockRejectedValue(new Error('db down')) },
+    };
+
+    setDiscordClient(true, [READY]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+
+    expect(io.emit).not.toHaveBeenCalled();
+  });
+});

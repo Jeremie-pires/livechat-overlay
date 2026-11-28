@@ -1,3 +1,4 @@
+import { Status } from 'discord.js';
 import { env } from '../services/env';
 import { hashToken } from '../services/session';
 import { presenceStore } from '../services/presenceStore';
@@ -26,6 +27,27 @@ function cleanupSocketRateLimit(socketId: string): void {
   socketEventTimestamps.delete(socketId);
 }
 
+// The WebSocketManager stays "ready" after a shard drops for good, so a disconnected shard is checked too.
+function isBotOnline(): boolean {
+  const client = global.discordClient;
+  if (!client?.isReady()) return false;
+  return !client.ws.shards.some((shard) => shard.status === Status.Disconnected);
+}
+
+async function buildServerStatus(): Promise<{ botOnline: boolean; maintenance: boolean }> {
+  const stats = await prisma.stats.findUnique({ where: { id: 'singleton' } });
+  return { botOnline: isBotOnline(), maintenance: stats?.silentMode ?? false };
+}
+
+// Sockets that connect before the Discord client is ready get botOnline: false; this corrects them.
+export async function broadcastServerStatus(io: FastifyCustomInstance['io']): Promise<void> {
+  try {
+    io.emit('server:status', await buildServerStatus());
+  } catch (error) {
+    logger.error(error, '[Socket] Failed to broadcast server status');
+  }
+}
+
 type JoinRoomPayload = string | { id: string; token?: string };
 
 const disconnectTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; socketId: string }>();
@@ -37,14 +59,8 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
 
     socket.emit('server:env', env.APP_ENV);
 
-    prisma.stats
-      .findUnique({ where: { id: 'singleton' } })
-      .then((stats) => {
-        socket.emit('server:status', {
-          botOnline: global.discordClient?.isReady() ?? false,
-          maintenance: stats?.silentMode ?? false,
-        });
-      })
+    buildServerStatus()
+      .then((status) => socket.emit('server:status', status))
       .catch(() => undefined);
 
     socket.on('disconnecting', () => {
