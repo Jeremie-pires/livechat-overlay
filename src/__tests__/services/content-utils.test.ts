@@ -20,10 +20,11 @@ vi.mock('child_process', async (importOriginal) => {
 });
 
 vi.mock('file-type', () => ({
-  fileTypeFromBuffer: vi.fn().mockResolvedValue(null),
+  fromBuffer: vi.fn().mockResolvedValue(null),
 }));
 
 import fetch from 'node-fetch';
+import { fromBuffer } from 'file-type';
 import { getContentInformationsFromUrl } from '../../services/content-utils';
 
 const PUBLIC_IP = '93.184.216.34';
@@ -442,5 +443,17 @@ describe('getContentInformationsFromUrl — Content-Length > 50 MB guard', () =>
     const result = await getContentInformationsFromUrl(EXT_LESS_URL);
     expect(result.contentType).toBe('video/mp4');
     expect(response.arrayBuffer).not.toHaveBeenCalled();
+  });
+});
+
+describe('getContentInformationsFromUrl — content sniffing', () => {
+  it('detects the type from the body when the server sends no Content-Type', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeResponse(null) as never);
+    vi.mocked(fromBuffer).mockResolvedValueOnce({ ext: 'mp4', mime: 'video/mp4' } as never);
+
+    const result = await getContentInformationsFromUrl(EXT_LESS_URL);
+
+    expect(vi.mocked(fromBuffer)).toHaveBeenCalled();
+    expect(result.contentType).toBe('video/mp4');
   });
 });

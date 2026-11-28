@@ -1,6 +1,6 @@
 import https from 'node:https';
 import fetch from 'node-fetch';
-import { fileTypeFromBuffer } from 'file-type';
+import { fromBuffer } from 'file-type';
 import mime from 'mime-types';
 import { runProcess } from './spawn-process';
 import { assertPublicHttpUrl, type AssertedUrl } from './url-guard';
@@ -498,7 +498,7 @@ async function resolveGenericContentInfo(
         if (!Number.isNaN(cl) && cl > 52_428_800) {
           logger.debug({ url: effectiveUrl }, 'content-type probe skipped — Content-Length > 50 MB');
         } else {
-          const res = await fileTypeFromBuffer(await file.arrayBuffer());
+          const res = await fromBuffer(await file.arrayBuffer());
           if (res) contentType = res.mime;
         }
       }

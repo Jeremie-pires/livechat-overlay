@@ -30,7 +30,7 @@ vi.mock('child_process', async (importOriginal) => {
 });
 
 vi.mock('file-type', () => ({
-  fileTypeFromBuffer: vi.fn().mockResolvedValue(null),
+  fromBuffer: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../../services/video-proxy-cache', () => ({
