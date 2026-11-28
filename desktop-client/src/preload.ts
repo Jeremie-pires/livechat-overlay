@@ -1,21 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-
-type AppSettings = {
-  backendUrl: string;
-  guildId: string;
-  screenId: number;
-  volume: number;
-  autoConnect: boolean;
-  clickThrough: boolean;
-  overlaySize: number;
-  overlayPosition: string;
-  launchAtStartup: boolean;
-  startMinimized: boolean;
-  clientToken: string;
-  localServerPort: number;
-};
-
-type PresenceEntry = { id: string; displayName: string; connectedAt: number; avatarUrl: string | null };
+// Type-only: erased by esbuild, so the sandboxed preload bundle stays free of utils.ts code.
+import type { AppSettings, PresenceEntry } from './utils';
 
 type UserJoinedPayload = { id: string; displayName: string; avatarUrl: string | null; connectedAt: number };
 
