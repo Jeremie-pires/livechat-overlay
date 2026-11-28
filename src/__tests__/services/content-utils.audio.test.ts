@@ -145,6 +145,25 @@ describe('getAudioInfoFromUrl — direct audio URL', () => {
     expect(result!.audioUrl).toBe(AUDIO_DIRECT_URL);
   });
 
+  it('probes the duration on the pinned IP with the original Host header', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeHeadResponse('audio/mpeg') as never);
+
+    await getAudioInfoFromUrl(AUDIO_DIRECT_URL);
+
+    const [, args] = vi.mocked(spawn).mock.calls.at(-1)!;
+    const { host } = new URL(AUDIO_DIRECT_URL);
+    expect(args).toEqual(
+      expect.arrayContaining([
+        '-headers',
+        `Host: ${host}
+`,
+        '-protocol_whitelist',
+      ]),
+    );
+    expect(args.at(-1)).toContain(PUBLIC_IP);
+    expect(args.at(-1)).not.toContain(host);
+  });
+
   it('returns null when Content-Type is video/mp4', async () => {
     vi.mocked(fetch).mockResolvedValue(makeHeadResponse('video/mp4') as never);
 
