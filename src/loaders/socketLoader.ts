@@ -139,6 +139,7 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
           return;
         }
 
+        if (socket.disconnected) return;
         logger.debug(`Join room :  ${socket.id} -> ${roomId}`);
         socket.join(roomId);
 
@@ -151,6 +152,10 @@ export const loadSocket = (fastify: FastifyCustomInstance) => {
         } catch {
           // avatar unavailable — fall back to null
         }
+
+        // The socket left during the awaits above: 'disconnecting' found no entry to remove, so adding
+        // one now would leave a ghost user online until the next restart.
+        if (socket.disconnected) return;
 
         const key = `${guildId}:${session.discordUserId}`;
         const pending = disconnectTimers.get(key);

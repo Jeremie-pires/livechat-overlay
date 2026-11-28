@@ -152,14 +152,9 @@ describe('getAudioInfoFromUrl — direct audio URL', () => {
 
     const [, args] = vi.mocked(spawn).mock.calls.at(-1)!;
     const { host } = new URL(AUDIO_DIRECT_URL);
-    expect(args).toEqual(
-      expect.arrayContaining([
-        '-headers',
-        `Host: ${host}
-`,
-        '-protocol_whitelist',
-      ]),
-    );
+    // The header must end with CRLF: a bare LF makes ffmpeg send a malformed request.
+    expect(args).toEqual(expect.arrayContaining(['-headers', `Host: ${host}\r\n`, '-protocol_whitelist']));
+    expect(args[args.indexOf('-headers') + 1]).toMatch(/\r\n$/);
     expect(args.at(-1)).toContain(PUBLIC_IP);
     expect(args.at(-1)).not.toContain(host);
   });

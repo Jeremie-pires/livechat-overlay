@@ -96,6 +96,7 @@ describe('loadSocket — join-room token auth', () => {
   let socketJoin: ReturnType<typeof vi.fn>;
   let socketEmit: ReturnType<typeof vi.fn>;
   let roomEmit: ReturnType<typeof vi.fn>;
+  let lastSocket: { disconnected: boolean };
   let warnSpy: ReturnType<typeof vi.fn>;
   let clientSessionFindUnique: ReturnType<typeof vi.fn>;
   let socketCounter = 0;
@@ -152,7 +153,9 @@ describe('loadSocket — join-room token auth', () => {
       emit: socketEmit,
       join: socketJoin,
       to: vi.fn().mockReturnValue({ emit: roomEmit }),
+      disconnected: false,
     };
+    lastSocket = socket;
     connectionHandler!(socket);
     clientSessionFindUnique.mockReset();
   });
@@ -231,6 +234,17 @@ describe('loadSocket — join-room token auth', () => {
     clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
     await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
     expect(socketJoin).toHaveBeenCalled();
+    expect(roomEmit).not.toHaveBeenCalled();
+  });
+
+  it('socket gone during the session lookup → no presence entry added', async () => {
+    const { presenceStore } = await import('../../services/presenceStore');
+    clientSessionFindUnique.mockImplementation(async () => {
+      lastSocket.disconnected = true;
+      return { guildId: '123456789', discordUserId: 'u1', displayName: 'U' };
+    });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(presenceStore.add).not.toHaveBeenCalled();
     expect(roomEmit).not.toHaveBeenCalled();
   });
 

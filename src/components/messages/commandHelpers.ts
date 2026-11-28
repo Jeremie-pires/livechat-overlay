@@ -36,9 +36,7 @@ export async function replyError(interaction: ChatInputCommandInteraction, descr
 // A message queued for a guild with no connected screen is played to nobody: tell the sender.
 export function withNoClientWarning(description: string, guildId: string | null): string {
   if (!guildId || presenceStore.hasClients(guildId)) return description;
-  return `${description}
-
-${rosetty.t('noClientConnectedWarning')!}`;
+  return `${description}\n\n${rosetty.t('noClientConnectedWarning')!}`;
 }
 
 export function validateInputs(

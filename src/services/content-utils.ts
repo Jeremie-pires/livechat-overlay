@@ -28,8 +28,7 @@ async function probeDuration(url: string, host: string): Promise<number | undefi
       '-protocol_whitelist',
       'http,https,tcp,tls',
       '-headers',
-      `Host: ${host}
-`,
+      `Host: ${host}\r\n`,
       '-show_entries',
       'format=duration',
       '-of',
