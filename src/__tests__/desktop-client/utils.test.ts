@@ -9,6 +9,7 @@ import {
   isPresenceEntry,
   isPresenceArray,
   normalizeSettings,
+  overlayRetryDelayMs,
   DEFAULT_BACKEND_URL,
 } from '../../../desktop-client/src/utils';
 
@@ -211,5 +212,15 @@ describe('normalizeSettings', () => {
 
   it('forces clickThrough to true regardless of input', () => {
     expect(normalizeSettings({ clickThrough: false } as never).clickThrough).toBe(true);
+  });
+});
+
+describe('overlayRetryDelayMs', () => {
+  it('doubles from 2 s and caps at 30 s', () => {
+    expect([0, 1, 2, 3, 4, 5, 20].map(overlayRetryDelayMs)).toEqual([2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  });
+
+  it('treats a negative attempt as the first one', () => {
+    expect(overlayRetryDelayMs(-1)).toBe(2000);
   });
 });

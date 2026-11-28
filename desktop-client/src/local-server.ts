@@ -55,6 +55,11 @@ export function setLocalServerVolume(volume: number): void {
   }
 }
 
+function offlineStatus(previous: unknown): { botOnline: false; maintenance: boolean } {
+  const maintenance = (previous as { maintenance?: unknown } | null)?.maintenance === true;
+  return { botOnline: false, maintenance };
+}
+
 export type RemoteStatusEvent =
   | { type: 'connected' }
   | { type: 'disconnected' }
@@ -100,6 +105,7 @@ export async function startLocalServer(
   io.on('connection', (socket) => {
     socket.emit('server:env', activeEnv);
     if (lastServerStatus !== null) socket.emit('server:status', lastServerStatus);
+    socket.emit('set-volume', activeVolume / 100);
 
     socket.on('join-room', (payload: string | { id: string; token?: string }) => {
       const roomId = typeof payload === 'string' ? payload : payload?.id;
@@ -154,10 +160,6 @@ export async function startLocalServer(
   });
 
   remote.on('new-message', (data: unknown) => {
-    if (!lastServerStatus || (lastServerStatus as { botOnline?: boolean }).botOnline !== true) {
-      lastServerStatus = { botOnline: true, maintenance: false };
-      io.emit('server:status', lastServerStatus);
-    }
     io.to(`${activeEnv}:messages-${settings.guildId}`).emit('new-message', data);
   });
 
@@ -170,6 +172,9 @@ export async function startLocalServer(
   });
 
   remote.on('disconnect', () => {
+    // The backend sends a fresh server:status on reconnect; until then OBS must not show a stale "online".
+    lastServerStatus = offlineStatus(lastServerStatus);
+    io.emit('server:status', lastServerStatus);
     onRemoteStatus?.({ type: 'disconnected' });
   });
 

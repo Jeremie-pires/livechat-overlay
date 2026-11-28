@@ -47,6 +47,14 @@ export const OVERLAY_POSITION_ALLOWLIST: readonly string[] = [
 export const MIN_OVERLAY_SIZE = 320;
 export const MAX_OVERLAY_SIZE = 3840;
 
+const OVERLAY_RETRY_BASE_MS = 2_000;
+const OVERLAY_RETRY_MAX_MS = 30_000;
+
+// Backoff between overlay reload attempts: 2 s, 4 s, 8 s, 16 s, then 30 s.
+export function overlayRetryDelayMs(attempt: number): number {
+  return Math.min(OVERLAY_RETRY_BASE_MS * 2 ** Math.max(0, attempt), OVERLAY_RETRY_MAX_MS);
+}
+
 export function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
