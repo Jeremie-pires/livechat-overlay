@@ -26,6 +26,10 @@ export const frLang: typeof enLang = {
   clientCommandsAnswer: "Voici les infos de connexion à entrer dans l'app :",
   clientCommandsUrlLabel: 'URL du serveur',
   clientCommandsGuildIdLabel: 'ID de la Guild Discord',
+  clientCommandsTokenLabel: '🔑 Token client',
+  clientCommandsTokenHelp:
+    "Colle ce token dans l'app desktop (onglet Serveur).\n⚠️ Ce token remplace l'ancien — mets à jour l'app si déjà configurée.",
+  clientCommandGuildOnly: 'Lance cette commande dans le serveur où tu veux afficher le LiveChat, pas en message privé.',
 
   sendCommand: 'msg',
   sendCommandDescription: 'Envoyer du contenu sur le stream',

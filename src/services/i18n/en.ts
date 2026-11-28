@@ -24,6 +24,11 @@ export const enLang = {
   clientCommandsAnswer: 'Here are the connection settings to enter in the app:',
   clientCommandsUrlLabel: 'Server URL',
   clientCommandsGuildIdLabel: 'Discord Guild ID',
+  clientCommandsTokenLabel: '🔑 Client token',
+  clientCommandsTokenHelp:
+    'Paste this token in the desktop app (Server tab).\n⚠️ This token replaces the previous one — update the app if it is already set up.',
+  clientCommandGuildOnly:
+    'Run this command in the server where you want to show the LiveChat, not in a direct message.',
 
   sendCommand: 'send',
   sendCommandDescription: 'Send content to stream',
