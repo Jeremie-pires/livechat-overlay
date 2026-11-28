@@ -111,6 +111,19 @@ describe('executeMessageHandler — custom duration', () => {
     expect(rosetty.t).not.toHaveBeenCalledWith('invalidDuration');
   });
 
+  it('replies that a region-blocked TikTok is unavailable and queues nothing', async () => {
+    measureContentProcessing.mockResolvedValue({
+      processingMs: 10,
+      contentInfo: { contentType: 'video/tiktok', mediaDuration: undefined, geoBlocked: true },
+    });
+    const interaction = makeInteraction({ url: 'https://www.tiktok.com/@u/video/1' });
+
+    await executeMessageHandler(interaction as never, config);
+
+    expect(queueCreate).not.toHaveBeenCalled();
+    expect(rosetty.t).toHaveBeenCalledWith('tiktokGeoBlocked');
+  });
+
   it('does not call yt-dlp for a YouTube link without "full"', async () => {
     measureContentProcessing.mockResolvedValue({
       processingMs: 10,

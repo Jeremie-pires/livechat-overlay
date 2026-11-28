@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { parseCookiesForDomain } from './cookies-parser';
 import { env } from './env';
-import { runProcess } from './spawn-process';
+import { runProcess, type ProcessResult } from './spawn-process';
 
 async function makeTempCookies(cookiesFile: string): Promise<string> {
   const tempPath = join(tmpdir(), `ytdlp-cookies-${randomUUID()}.txt`);
@@ -91,6 +91,20 @@ function parseYtdlpOutput(stdout: string): YtdlpResult | null {
   }
 }
 
+// TikTok blocks some posts by the region of the requesting IP; cookies and retries do not help.
+const GEO_BLOCK_MESSAGE = 'Your IP address is blocked from accessing this post';
+
+export class YtdlpGeoBlockedError extends Error {
+  constructor(url: string) {
+    super(`Post not available from the server region: ${url}`);
+    this.name = 'YtdlpGeoBlockedError';
+  }
+}
+
+function isGeoBlocked(failure: string | undefined): boolean {
+  return failure?.includes(GEO_BLOCK_MESSAGE) ?? false;
+}
+
 function hostOf(url: string): string | undefined {
   try {
     return new URL(url).hostname;
@@ -99,7 +113,7 @@ function hostOf(url: string): string | undefined {
   }
 }
 
-async function runYtdlpProcess(url: string, format: string, cookiesFile?: string): Promise<YtdlpResult | null> {
+async function runYtdlpOnce(url: string, format: string, cookiesFile?: string): Promise<ProcessResult<YtdlpResult>> {
   await acquireSemaphore();
   let tempCookies: string | undefined;
   try {
@@ -109,18 +123,36 @@ async function runYtdlpProcess(url: string, format: string, cookiesFile?: string
       '--format',
       format,
       '--js-runtimes',
-      'node',
+      'deno',
       '-J',
       ...(tempCookies ? ['--cookies', tempCookies] : []),
       url,
     ];
-    const { value, failure } = await runProcess<YtdlpResult>(env.YTDLP_PATH, args, YTDLP_TIMEOUT_MS, parseYtdlpOutput);
-    if (!value) logger.warn({ host: hostOf(url), withCookies: !!tempCookies, failure }, 'yt-dlp: extraction failed');
-    return value;
+    const result = await runProcess<YtdlpResult>(env.YTDLP_PATH, args, YTDLP_TIMEOUT_MS, parseYtdlpOutput);
+    if (!result.value) {
+      logger.warn(
+        { host: hostOf(url), withCookies: !!tempCookies, failure: result.failure },
+        'yt-dlp: extraction failed',
+      );
+    }
+    return result;
   } finally {
     releaseSemaphore();
     if (tempCookies) rm(tempCookies, { force: true }).catch(() => undefined);
   }
+}
+
+async function runYtdlpProcess(url: string, format: string, cookiesFile?: string): Promise<YtdlpResult | null> {
+  const first = await runYtdlpOnce(url, format, cookiesFile);
+  if (first.value) return first.value;
+  if (isGeoBlocked(first.failure)) throw new YtdlpGeoBlockedError(url);
+  if (!cookiesFile || first.timedOut) return null;
+
+  // Cookies can break an extraction that works without them (expired session, or YouTube web
+  // clients that need the JS challenge solver): retry once without.
+  const second = await runYtdlpOnce(url, format);
+  if (second.value) logger.info({ host: hostOf(url) }, 'yt-dlp: extraction succeeded without cookies');
+  return second.value;
 }
 
 async function _runYtdlpAudio(url: string, cookiesFile?: string): Promise<YtdlpResult | null> {

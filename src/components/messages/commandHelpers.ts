@@ -156,6 +156,11 @@ export async function executeMessageHandler(
     additionalContent = contentResult.contentInfo;
   }
 
+  if (additionalContent && 'geoBlocked' in additionalContent) {
+    await replyError(interaction, 'tiktokGeoBlocked');
+    return;
+  }
+
   mediaContentType = mediaContentType ?? additionalContent?.contentType;
 
   if (detectShortVideo && mediaContentType?.startsWith('video/')) {

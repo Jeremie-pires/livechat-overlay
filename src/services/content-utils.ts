@@ -6,7 +6,7 @@ import { runProcess } from './spawn-process';
 import { assertPublicHttpUrl, type AssertedUrl } from './url-guard';
 import { env } from './env';
 import { findOrCreateProxy } from './video-proxy-cache';
-import { extractVideoUrl, extractAudioUrl } from './ytdlp';
+import { extractVideoUrl, extractAudioUrl, YtdlpGeoBlockedError, type YtdlpResult } from './ytdlp';
 
 const MAX_HTML_CHARS = 256 * 1024;
 const FETCH_TIMEOUT_MS = 5_000;
@@ -432,8 +432,22 @@ async function resolveShortLink(
   return canonical && isValidUrl(canonical) ? canonical : undefined;
 }
 
+async function extractTikTokVideo(url: string): Promise<YtdlpResult | null | 'geoBlocked'> {
+  try {
+    return await extractVideoUrl(url, env.YTDLP_COOKIES);
+  } catch (error) {
+    if (error instanceof YtdlpGeoBlockedError) return 'geoBlocked';
+    throw error;
+  }
+}
+
 async function handleTikTokUrl(url: string, urlGuard: AssertedUrl) {
-  const extracted = await extractVideoUrl(url, env.YTDLP_COOKIES);
+  const extracted = await extractTikTokVideo(url);
+  // The iframe fallback is blocked for viewers of the same region too: report it instead.
+  if (extracted === 'geoBlocked') {
+    logger.warn({ url }, 'tiktok: post blocked in the server region');
+    return { contentType: TIKTOK_CONTENT_TYPE, mediaDuration: undefined, mediaIsShort: false, geoBlocked: true };
+  }
   if (extracted) {
     logger.info({ url, duration: extracted.duration }, 'tiktok: yt-dlp extraction succeeded');
     const proxyUrl = buildProxyUrl(url, extracted.url, extracted.headers);
