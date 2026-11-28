@@ -351,10 +351,12 @@ async function readHtmlStreamUntilOg(body: NodeJS.ReadableStream | null): Promis
     }
   } finally {
     // Drop the underlying socket as soon as we are done reading
-    if (typeof (body as { destroy?: () => void }).destroy === 'function') {
-      (body as { destroy: () => void }).destroy();
-    } else if (typeof (body as { cancel?: () => void }).cancel === 'function') {
-      (body as { cancel: () => void }).cancel();
+    // node-fetch gives a Node stream (destroy); a WHATWG stream only has cancel.
+    const closable = body as unknown as { destroy?: () => void; cancel?: () => void };
+    if (typeof closable.destroy === 'function') {
+      closable.destroy();
+    } else if (typeof closable.cancel === 'function') {
+      closable.cancel();
     }
   }
   return accumulated;

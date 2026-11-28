@@ -116,10 +116,11 @@ describe('persistBroadcastRun', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // @ts-ignore
-    global.prisma = { broadcastLog: { create: mockCreate }, $transaction: mockTransaction };
-    // @ts-ignore
-    global.logger = { error: vi.fn() };
+    (global as Record<string, unknown>).prisma = {
+      broadcastLog: { create: mockCreate },
+      $transaction: mockTransaction,
+    };
+    (global as Record<string, unknown>).logger = { error: vi.fn() };
   });
 
   it('calls $transaction with correctly shaped create calls', async () => {
@@ -164,8 +165,7 @@ describe('persistBroadcastRun', () => {
     const dbError = new Error('DB locked');
     mockTransaction.mockRejectedValueOnce(dbError);
     const mockLoggerError = vi.fn();
-    // @ts-ignore
-    global.logger = { error: mockLoggerError };
+    (global as Record<string, unknown>).logger = { error: mockLoggerError };
     const results: BroadcastResult[] = [{ guildId: '444', channelId: 'c4', status: 'SUCCESS' }];
     await expect(persistBroadcastRun('run-4', results)).resolves.toBeUndefined();
     expect(mockLoggerError).toHaveBeenCalledOnce();

@@ -77,7 +77,7 @@ beforeEach(() => {
     silent: vi.fn(),
     child: vi.fn().mockReturnThis(),
   };
-  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as dns.LookupAddress[]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as never);
 });
 
 afterEach(() => {
@@ -121,7 +121,7 @@ describe('getContentInformationsFromUrl — redirect policy (B-1)', () => {
     await getContentInformationsFromUrl(EXT_LESS_URL);
     expect((global as Record<string, unknown>).logger).toBeDefined();
     expect(
-      vi.mocked((global as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
+      vi.mocked((global as unknown as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
     ).toHaveBeenCalledWith({ err: redirectErr }, 'content-type from fetch/buffer failed');
   });
 });
@@ -194,7 +194,7 @@ describe('getContentInformationsFromUrl — GIF provider extraction (Tenor / Gip
       .mockResolvedValueOnce(makeResponse(null) as never);
     const result = await getContentInformationsFromUrl(TENOR_PAGE_URL);
     expect(
-      vi.mocked((global as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
+      vi.mocked((global as unknown as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
     ).toHaveBeenCalledWith(
       expect.objectContaining({ rawUrl: 'http://192.168.1.1/evil.mp4' }),
       'gif-provider: extracted URL failed SSRF guard',
@@ -219,7 +219,7 @@ describe('getContentInformationsFromUrl — GIF provider extraction (Tenor / Gip
       .mockResolvedValueOnce(makeResponse('image/gif') as never);
     const result = await getContentInformationsFromUrl(TENOR_PAGE_URL);
     expect(
-      vi.mocked((global as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
+      vi.mocked((global as unknown as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
     ).toHaveBeenCalledWith(
       expect.objectContaining({ url: TENOR_PAGE_URL }),
       'gif-provider: no OG media URL found in HTML',
@@ -249,7 +249,7 @@ describe('getContentInformationsFromUrl — GIF provider extraction (Tenor / Gip
     vi.mocked(fetch).mockRejectedValue(redirectErr);
     const result = await getContentInformationsFromUrl(TENOR_PAGE_URL);
     expect(
-      vi.mocked((global as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
+      vi.mocked((global as unknown as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
     ).toHaveBeenCalledWith(expect.objectContaining({ err: redirectErr }), 'gif-provider: HTML fetch failed');
     expect(result.contentType).toBeUndefined();
   });
@@ -409,7 +409,7 @@ describe('getContentInformationsFromUrl — Content-Length > 50 MB guard', () =>
     expect(response.arrayBuffer).not.toHaveBeenCalled();
     expect(result.contentType).toBeUndefined();
     expect(
-      vi.mocked((global as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
+      vi.mocked((global as unknown as Record<string, { debug: ReturnType<typeof vi.fn> }>).logger.debug),
     ).toHaveBeenCalledWith(
       expect.objectContaining({ url: EXT_LESS_URL }),
       'content-type probe skipped — Content-Length > 50 MB',

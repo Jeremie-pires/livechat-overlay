@@ -89,7 +89,7 @@ beforeEach(() => {
   logMock = Object.fromEntries(LOG_KEYS.map((k) => [k, vi.fn()]));
   logMock.child = vi.fn().mockReturnThis();
   (global as Record<string, unknown>).logger = logMock;
-  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as dns.LookupAddress[]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as never);
   vi.mocked(spawn).mockImplementation(() => spawnExitCode());
 });
 
@@ -205,7 +205,7 @@ describe('getAudioInfoFromUrl — rejected domains', () => {
 
 describe('getAudioInfoFromUrl — SSRF', () => {
   it('returns null for private IP', async () => {
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: '192.168.1.1', family: 4 }] as dns.LookupAddress[]);
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: '192.168.1.1', family: 4 }] as never);
 
     const result = await getAudioInfoFromUrl('https://internal.corp/audio.mp3');
 

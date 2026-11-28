@@ -62,7 +62,7 @@ beforeEach(() => {
     ...Object.fromEntries(logKeys.map((k) => [k, vi.fn()])),
     child: vi.fn().mockReturnThis(),
   };
-  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as dns.LookupAddress[]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as never);
 });
 
 afterEach(() => {

@@ -6,17 +6,15 @@ const PUBLIC_IP = '93.184.216.34';
 const PUBLIC_IPV6 = '2001:db8::1';
 
 function mockDnsPublic() {
-  return vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as dns.LookupAddress[]);
+  return vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as never);
 }
 
 function mockDnsPublicV6() {
-  return vi
-    .spyOn(dns.promises, 'lookup')
-    .mockResolvedValue([{ address: PUBLIC_IPV6, family: 6 }] as dns.LookupAddress[]);
+  return vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IPV6, family: 6 }] as never);
 }
 
 function mockDnsPrivate(address: string) {
-  return vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address, family: 4 }] as dns.LookupAddress[]);
+  return vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address, family: 4 }] as never);
 }
 
 function mockDnsFailure() {
@@ -156,7 +154,7 @@ describe('assertPublicHttpUrl — loopback and private literal IPs', () => {
 
 describe('assertPublicHttpUrl — edge cases', () => {
   it('throws SsrfBlockedError when DNS returns empty address array', async () => {
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([] as unknown as dns.LookupAddress[]);
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([] as never);
     await expect(assertPublicHttpUrl('https://example.com/')).rejects.toThrow(SsrfBlockedError);
   });
 
@@ -279,7 +277,7 @@ describe('assertPublicHttpUrl — CGNAT and new IPv6 literal IPs blocked', () =>
   });
 
   it('rejects hostname resolving to CGNAT IP 100.64.0.1', async () => {
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: '100.64.0.1', family: 4 }] as dns.LookupAddress[]);
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: '100.64.0.1', family: 4 }] as never);
     await expect(assertPublicHttpUrl('https://cgnat.example.com/')).rejects.toThrow(SsrfBlockedError);
   });
 });

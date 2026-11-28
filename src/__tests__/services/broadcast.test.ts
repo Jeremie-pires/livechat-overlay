@@ -23,8 +23,7 @@ const setupGlobals = (
   guilds: { id: string; channelId: string | null }[],
   channel: ReturnType<typeof makeChannel> | null,
 ) => {
-  // @ts-ignore
-  global.prisma = {
+  (global as Record<string, unknown>).prisma = {
     guild: {
       findMany: vi.fn().mockResolvedValue(guilds),
     },
@@ -32,8 +31,7 @@ const setupGlobals = (
       createMany: vi.fn().mockResolvedValue({ count: guilds.length }),
     },
   };
-  // @ts-ignore
-  global.discordClient = {
+  (global as Record<string, unknown>).discordClient = {
     channels: {
       fetch: vi.fn().mockResolvedValue(channel),
     },
@@ -90,8 +88,7 @@ describe('broadcastToAllGuilds', () => {
   it('handles mixed success and failure across multiple guilds', async () => {
     const successChannel = makeChannel();
     const failChannel = makeChannel({ send: vi.fn().mockRejectedValue({ code: 50013 }) });
-    // @ts-ignore
-    global.prisma = {
+    (global as Record<string, unknown>).prisma = {
       guild: {
         findMany: vi.fn().mockResolvedValue([
           { id: 'g5', channelId: 'ch5' },
@@ -101,8 +98,7 @@ describe('broadcastToAllGuilds', () => {
       },
     };
     let fetchCount = 0;
-    // @ts-ignore
-    global.discordClient = {
+    (global as Record<string, unknown>).discordClient = {
       channels: { fetch: vi.fn(() => Promise.resolve(fetchCount++ === 1 ? failChannel : successChannel)) },
     };
 
