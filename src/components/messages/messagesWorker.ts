@@ -5,14 +5,6 @@ import { presenceStore } from '../../services/presenceStore';
 
 const MESSAGE_SYNC_LEAD_TIME_MS = 1200;
 const REQUEUE_INTERVAL_MS = 250;
-const MAX_MEDIA_DURATION_S = 3600;
-
-export function resolveMediaDurationMs(mediaDuration: unknown): number {
-  const rawDuration = Number(mediaDuration);
-  const finiteDuration = Number.isFinite(rawDuration) ? rawDuration : 0;
-  const seconds = Math.min(Math.max(finiteDuration, 0), MAX_MEDIA_DURATION_S);
-  return seconds * 1000 || 5000;
-}
 
 type MediaType = 'image' | 'video' | 'audio' | 'link' | 'text';
 
@@ -186,8 +178,6 @@ export const executeMessagesWorker = async (fastify: FastifyCustomInstance) => {
       },
     }),
   ]);
-
-  return resolveMediaDurationMs(sanitizedContent.mediaDuration);
 };
 
 export const loadMessagesWorker = async (fastify: FastifyCustomInstance) => {
