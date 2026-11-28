@@ -1,5 +1,8 @@
 services:
   livechatccb:
+    # `up --build` builds locally under this name; `pull` takes the image CI rebuilds every week
+    # with the latest yt-dlp (docs/infra/livechat-image-update.*.example).
+    image: ghcr.io/jeremie-pires/livechat-overlay:latest
     build: .
     restart: unless-stopped
     ports:

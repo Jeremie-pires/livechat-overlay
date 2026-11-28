@@ -5,6 +5,11 @@ on:
     branches:
       - 'main'
       - 'develop'
+  # Weekly rebuild of main: the image installs the latest yt-dlp, which YouTube and TikTok
+  # changes regularly require. Production pulls it with a host timer (docs/infra).
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
 
 jobs:
   docker:
@@ -16,8 +21,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set lowercase image name
-        run: echo "IMAGE_NAME=${GITHUB_REPOSITORY,,}" >> $GITHUB_ENV
+      - name: Set image name and tags
+        # main (push, schedule, manual run) → latest; develop → develop. Every build also gets
+        # sha-<commit>, so production can roll back to a known image.
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then CHANNEL=latest; else CHANNEL=develop; fi
+          echo "TAGS=${IMAGE}:${CHANNEL},${IMAGE}:sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -36,4 +46,6 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           push: true
-          tags: ghcr.io/${{ env.IMAGE_NAME }}:latest
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
+          tags: ${{ env.TAGS }}
