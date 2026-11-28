@@ -111,6 +111,8 @@ export const frLang: typeof enLang = {
   announceGuildCommandDescription: 'Envoyer une annonce à un serveur précis (propriétaire du bot uniquement)',
   announceGuildCommandOptionGuildId: 'ID du serveur cible',
 
+  noClientConnectedWarning:
+    "⚠️ Aucun écran n'est connecté sur ce serveur : personne ne verra ce message. Ouvre l'app ou le lien donné par `/client`.",
   invalidDuration: 'La durée doit être comprise entre 1 et 3600 secondes.',
   invalidUrl: 'Le lien fourni est invalide.',
   invalidAudioUrl:

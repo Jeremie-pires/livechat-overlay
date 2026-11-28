@@ -11,6 +11,7 @@ import { I18nKey } from '../../services/i18n/loader';
 import { getDurationFromGuildId, parseDuration } from '../../services/utils';
 import { QueueType } from '../../services/prisma/loadPrisma';
 import { deleteGtts, promisedGtts, readGttsAsStream } from '../../services/gtts';
+import { presenceStore } from '../../services/presenceStore';
 
 const buildAuthorData = (interaction: ChatInputCommandInteraction, withAuthor?: boolean) =>
   withAuthor ? { author: interaction.user.username, authorImage: interaction.user.avatarURL() } : {};
@@ -30,6 +31,14 @@ export async function replyError(interaction: ChatInputCommandInteraction, descr
       new EmbedBuilder().setTitle(rosetty.t('error')!).setDescription(rosetty.t(descriptionKey)!).setColor(0xe74c3c),
     ],
   });
+}
+
+// A message queued for a guild with no connected screen is played to nobody: tell the sender.
+export function withNoClientWarning(description: string, guildId: string | null): string {
+  if (!guildId || presenceStore.hasClients(guildId)) return description;
+  return `${description}
+
+${rosetty.t('noClientConnectedWarning')!}`;
 }
 
 export function validateInputs(
@@ -198,7 +207,10 @@ export async function executeMessageHandler(
 
   await interaction.editReply({
     embeds: [
-      new EmbedBuilder().setTitle(rosetty.t('success')!).setDescription(rosetty.t(successKey)!).setColor(0x2ecc71),
+      new EmbedBuilder()
+        .setTitle(rosetty.t('success')!)
+        .setDescription(withNoClientWarning(rosetty.t(successKey)!, interaction.guildId))
+        .setColor(0x2ecc71),
     ],
   });
 }
@@ -276,7 +288,10 @@ export async function executeTalkHandler(
   try {
     const interactionReply = await interaction.editReply({
       embeds: [
-        new EmbedBuilder().setTitle(rosetty.t('success')!).setDescription(talkKey(prefix, 'Answer')).setColor(0x2ecc71),
+        new EmbedBuilder()
+          .setTitle(rosetty.t('success')!)
+          .setDescription(withNoClientWarning(talkKey(prefix, 'Answer'), interaction.guildId))
+          .setColor(0x2ecc71),
       ],
       files: [readGttsAsStream(filePath)],
     });
