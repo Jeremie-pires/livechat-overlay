@@ -16,8 +16,9 @@ const YOUTUBE_CONTENT_TYPE = 'video/youtube';
 const TIKTOK_CONTENT_TYPE = 'video/tiktok';
 const TWITTER_CONTENT_TYPE = 'video/twitter';
 
-async function probeDuration(url: string): Promise<number | undefined> {
-  const val = await runProcess(
+// `host` is the original hostname, for the logs: `url` is usually pinned to the resolved IP.
+async function probeDuration(url: string, host: string): Promise<number | undefined> {
+  const { value, failure } = await runProcess(
     env.FFPROBE_PATH,
     ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', url],
     FFPROBE_TIMEOUT_MS,
@@ -26,7 +27,8 @@ async function probeDuration(url: string): Promise<number | undefined> {
       return Number.isFinite(s) && s > 0 ? s : null;
     },
   );
-  return val ?? undefined;
+  if (value === null) logger.warn({ host, failure }, 'ffprobe: no duration found');
+  return value ?? undefined;
 }
 
 interface OpenGraphResult {
@@ -431,7 +433,7 @@ async function handleTwitterUrl(url: string, urlGuard: AssertedUrl) {
   const streamUrl = await resolveCobaltUrl(url);
   if (streamUrl) {
     logger.info({ url }, 'twitter: cobalt resolution succeeded');
-    const mediaDuration = await probeDuration(streamUrl);
+    const mediaDuration = await probeDuration(streamUrl, new URL(streamUrl).hostname);
     const proxyUrl = buildProxyUrl(url, streamUrl);
     return { contentType: 'video/mp4', mediaDuration, mediaIsShort: false, resolvedUrl: proxyUrl };
   }
@@ -479,7 +481,7 @@ async function resolveGenericContentInfo(
   let mediaDuration: number | undefined;
   try {
     const [pinnedFfprobeUrl] = buildPinnedFetchArgs(effectiveGuard, {}, {});
-    mediaDuration = await probeDuration(pinnedFfprobeUrl);
+    mediaDuration = await probeDuration(pinnedFfprobeUrl, effectiveGuard.url.hostname);
   } catch (error) {
     logger.debug({ err: error }, 'ffprobe duration detection failed');
   }
@@ -567,7 +569,7 @@ export async function getAudioInfoFromUrl(url: string): Promise<AudioInfo | null
       return null;
     }
     const [pinnedFfprobeUrl] = buildPinnedFetchArgs(guard, {}, {});
-    const duration = await probeDuration(pinnedFfprobeUrl);
+    const duration = await probeDuration(pinnedFfprobeUrl, guard.url.hostname);
     return { audioUrl: url, audioDuration: duration };
   } catch (error) {
     logger.debug({ err: error }, 'audio: HEAD check failed');

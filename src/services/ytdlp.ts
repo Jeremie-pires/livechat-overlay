@@ -38,6 +38,13 @@ function releaseSemaphore(): void {
   if (next) next();
 }
 
+// Logged at boot: YouTube regularly breaks old yt-dlp releases, so the version explains many failures.
+export async function logYtdlpVersion(): Promise<void> {
+  const { value, failure } = await runProcess(env.YTDLP_PATH, ['--version'], 5_000, (stdout) => stdout.trim() || null);
+  if (value) logger.info(`[YTDLP] yt-dlp ${value}`);
+  else logger.warn({ failure }, '[YTDLP] yt-dlp version unavailable');
+}
+
 export interface YtdlpResult {
   url: string;
   headers: Record<string, string>;
@@ -84,6 +91,14 @@ function parseYtdlpOutput(stdout: string): YtdlpResult | null {
   }
 }
 
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
 async function runYtdlpProcess(url: string, format: string, cookiesFile?: string): Promise<YtdlpResult | null> {
   await acquireSemaphore();
   let tempCookies: string | undefined;
@@ -99,7 +114,9 @@ async function runYtdlpProcess(url: string, format: string, cookiesFile?: string
       ...(tempCookies ? ['--cookies', tempCookies] : []),
       url,
     ];
-    return await runProcess<YtdlpResult>(env.YTDLP_PATH, args, YTDLP_TIMEOUT_MS, parseYtdlpOutput);
+    const { value, failure } = await runProcess<YtdlpResult>(env.YTDLP_PATH, args, YTDLP_TIMEOUT_MS, parseYtdlpOutput);
+    if (!value) logger.warn({ host: hostOf(url), withCookies: !!tempCookies, failure }, 'yt-dlp: extraction failed');
+    return value;
   } finally {
     releaseSemaphore();
     if (tempCookies) rm(tempCookies, { force: true }).catch(() => undefined);

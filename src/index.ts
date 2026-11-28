@@ -1,6 +1,7 @@
 import { runServer } from './server';
 import { env } from './services/env';
 import { logBotEvent, notifyOwner } from './services/botLogger';
+import { logYtdlpVersion } from './services/ytdlp';
 
 process.on('uncaughtException', async (err) => {
   if (global.logger) global.logger.fatal(err, '[PROCESS] uncaughtException');
@@ -34,5 +35,6 @@ process.on('unhandledRejection', async (reason) => {
       logger.fatal(`${err}`);
       process.exit(1);
     }
+    void logYtdlpVersion();
   });
 })();

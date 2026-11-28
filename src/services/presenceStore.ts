@@ -44,6 +44,10 @@ export const presenceStore = {
     return Array.from(sockets.values()).map(toPublic);
   },
 
+  hasClients(guildId: string): boolean {
+    return (store.get(guildId)?.size ?? 0) > 0;
+  },
+
   getAll(): Record<string, PublicPresenceEntry[]> {
     const result: Record<string, PublicPresenceEntry[]> = {};
     for (const [guildId, sockets] of store) {

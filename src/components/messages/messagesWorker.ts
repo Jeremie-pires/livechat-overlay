@@ -1,6 +1,7 @@
 import { addMilliseconds, addSeconds } from 'date-fns';
 import { env } from '../../services/env';
 import { QueueType } from '../../services/prisma/loadPrisma';
+import { presenceStore } from '../../services/presenceStore';
 
 const MESSAGE_SYNC_LEAD_TIME_MS = 1200;
 const REQUEUE_INTERVAL_MS = 250;
@@ -109,6 +110,11 @@ export const executeMessagesWorker = async (fastify: FastifyCustomInstance) => {
     displayAt: dequeuedAt + MESSAGE_SYNC_LEAD_TIME_MS,
   });
   logger.debug(`[SOCKET] New message ${lastMessage.id} (guild: ${lastMessage.discordGuildId})`);
+  if (!presenceStore.hasClients(lastMessage.discordGuildId)) {
+    logger.info(
+      `[SOCKET] Message ${lastMessage.id} sent to guild ${lastMessage.discordGuildId} with no client connected`,
+    );
+  }
 
   const emittedAt = Date.now();
 
