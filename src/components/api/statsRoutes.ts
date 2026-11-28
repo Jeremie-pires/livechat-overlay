@@ -1,16 +1,11 @@
 import os from 'os';
-import { getSessionToken, isValidSession } from '../../services/session';
+import { requireSession } from '../../services/session';
 import { getCpuPercent } from '../../services/cpuSampler';
 import { presenceStore } from '../../services/presenceStore';
 
 export const StatsRoutes = () =>
   async function (fastify: FastifyCustomInstance) {
-    fastify.get('/stats', async (req, reply) => {
-      const token = getSessionToken(req.headers.cookie);
-      if (!isValidSession(token)) {
-        return reply.status(401).send({ error: 'Unauthorized' });
-      }
-
+    fastify.get('/stats', { preHandler: requireSession }, async (_req, reply) => {
       const [stats, guildCount, queueCount, latencySamples, botEvents, setupGuilds] = await Promise.all([
         prisma.stats.findUnique({ where: { id: 'singleton' } }),
         prisma.guild.count(),

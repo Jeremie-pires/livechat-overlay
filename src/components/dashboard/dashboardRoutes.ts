@@ -10,6 +10,7 @@ import {
   hashToken,
   isValidSession,
   requireAuth,
+  requireSession,
   validateCsrfToken,
 } from '../../services/session';
 import { applyMaintenanceMode } from '../../services/broadcast';
@@ -142,12 +143,7 @@ async function dashboardPlugin(fastify: FastifyCustomInstance) {
     return reply.send({ silentMode });
   });
 
-  fastify.get('/api/presence-events', (req, reply) => {
-    const token = getSessionToken(req.headers.cookie);
-    if (!isValidSession(token)) {
-      return reply.status(401).send({ error: 'Unauthorized' });
-    }
-
+  fastify.get('/api/presence-events', { preHandler: requireSession }, (req, reply) => {
     reply.hijack();
 
     const raw = reply.raw;

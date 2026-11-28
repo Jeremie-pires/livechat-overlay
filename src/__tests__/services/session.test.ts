@@ -7,6 +7,7 @@ import {
   createCsrfToken,
   evictExpiredSessions,
   requireAuth,
+  requireSession,
 } from '../../services/session';
 
 describe('createSession', () => {
@@ -188,5 +189,30 @@ describe('requireAuth — async preHandler', () => {
     });
     await app.close();
     expect(Date.now() - start).toBeLessThan(200);
+  });
+});
+
+describe('requireSession — read-only preHandler', () => {
+  const buildApp = async () => {
+    const app = Fastify({ logger: false });
+    app.get('/read', { preHandler: requireSession }, async () => ({ ok: true }));
+    await app.ready();
+    return app;
+  };
+
+  it('returns 401 without a valid session and does not run the handler', async () => {
+    const app = await buildApp();
+    const res = await app.inject({ method: 'GET', url: '/read', headers: { cookie: 'session=bad' } });
+    await app.close();
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toEqual({ error: 'Unauthorized' });
+  });
+
+  it('returns 200 with a valid session and no CSRF token', async () => {
+    const token = createSession();
+    const app = await buildApp();
+    const res = await app.inject({ method: 'GET', url: '/read', headers: { cookie: `session=${token}` } });
+    await app.close();
+    expect(res.statusCode).toBe(200);
   });
 });

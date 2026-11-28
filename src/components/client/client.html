@@ -369,15 +369,20 @@
         }
       };
 
+      // Drops the current media and everything queued behind it.
+      function stopPlayback() {
+        if (pendingDisplayTimeout) { clearTimeout(pendingDisplayTimeout); pendingDisplayTimeout = null; }
+        messageQueue = [];
+        isPlaying = false;
+        finishToken++;
+        if (displayTimeout) { clearTimeout(displayTimeout); displayTimeout = null; }
+        clearDisplay();
+      }
+
       // Mock media formats testing
       globalThis.__triggerTestFormat = function(format) {
         if (format === 'stop') {
-          if (pendingDisplayTimeout) { clearTimeout(pendingDisplayTimeout); pendingDisplayTimeout = null; }
-          messageQueue = [];
-          isPlaying = false;
-          finishToken++;
-          if (displayTimeout) { clearTimeout(displayTimeout); displayTimeout = null; }
-          clearDisplay();
+          stopPlayback();
           return;
         }
 
@@ -758,12 +763,7 @@
 
         socket.on('stop', function () {
           console.debug('Media stopped!');
-          if (pendingDisplayTimeout) { clearTimeout(pendingDisplayTimeout); pendingDisplayTimeout = null; }
-          messageQueue = [];
-          isPlaying = false;
-          finishToken++;
-          if (displayTimeout) { clearTimeout(displayTimeout); displayTimeout = null; }
-          clearDisplay();
+          stopPlayback();
         });
 
         socket.on('set-volume', function (vol) {
