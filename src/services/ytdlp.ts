@@ -122,8 +122,11 @@ async function runYtdlpOnce(url: string, format: string, cookiesFile?: string): 
       '--no-playlist',
       '--format',
       format,
+      // Deno first (installed in the image); Node keeps the solver available where Deno is not.
       '--js-runtimes',
       'deno',
+      '--js-runtimes',
+      'node',
       '-J',
       ...(tempCookies ? ['--cookies', tempCookies] : []),
       url,
@@ -151,6 +154,7 @@ async function runYtdlpProcess(url: string, format: string, cookiesFile?: string
   // Cookies can break an extraction that works without them (expired session, or YouTube web
   // clients that need the JS challenge solver): retry once without.
   const second = await runYtdlpOnce(url, format);
+  if (isGeoBlocked(second.failure)) throw new YtdlpGeoBlockedError(url);
   if (second.value) logger.info({ host: hostOf(url) }, 'yt-dlp: extraction succeeded without cookies');
   return second.value;
 }

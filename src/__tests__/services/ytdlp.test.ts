@@ -65,11 +65,25 @@ describe('yt-dlp extraction', () => {
     expect(runProcess).toHaveBeenCalledTimes(1);
   });
 
-  it('uses Deno for the JS challenge solver', async () => {
+  it('enables Deno, then Node, for the JS challenge solver', async () => {
     runProcess.mockResolvedValueOnce({ value: RESULT });
 
     await extractAudioUrl('https://youtu.be/e');
     const args = runProcess.mock.calls[0][1] as string[];
-    expect(args[args.indexOf('--js-runtimes') + 1]).toBe('deno');
+    const runtimes = args.flatMap((arg, i) => (arg === '--js-runtimes' ? [args[i + 1]] : []));
+    expect(runtimes).toEqual(['deno', 'node']);
+  });
+
+  it('detects a region block reported by the retry without cookies', async () => {
+    runProcess
+      .mockResolvedValueOnce({ value: null, failure: 'ERROR: [TikTok] 1: Unable to extract' })
+      .mockResolvedValueOnce({
+        value: null,
+        failure: 'ERROR: [TikTok] 1: Your IP address is blocked from accessing this post',
+      });
+
+    await expect(extractVideoUrl('https://www.tiktok.com/@u/video/456', '/cookies.txt')).rejects.toBeInstanceOf(
+      YtdlpGeoBlockedError,
+    );
   });
 });

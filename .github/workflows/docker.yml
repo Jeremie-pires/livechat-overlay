@@ -22,12 +22,15 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set image name and tags
-        # main (push, schedule, manual run) → latest; develop → develop. Every build also gets
-        # sha-<commit>, so production can roll back to a known image.
+        # main (push, schedule, manual run) → latest; develop → develop. Every build also gets a tag
+        # that is never overwritten, for rollbacks: sha-<commit>, plus the date on weekly rebuilds of the
+        # same commit (the yt-dlp inside differs).
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           if [ "$GITHUB_REF_NAME" = "main" ]; then CHANNEL=latest; else CHANNEL=develop; fi
-          echo "TAGS=${IMAGE}:${CHANNEL},${IMAGE}:sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          PINNED="sha-${GITHUB_SHA::7}"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then PINNED="${PINNED}-$(date -u +%Y%m%d)"; fi
+          echo "TAGS=${IMAGE}:${CHANNEL},${IMAGE}:${PINNED}" >> "$GITHUB_ENV"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
