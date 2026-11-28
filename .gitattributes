@@ -1,0 +1,4 @@
+# LF everywhere: Prettier expects LF, and core.autocrlf=true checkouts made ESLint report every line.
+* text=auto eol=lf
+*.ico binary
+*.png binary
