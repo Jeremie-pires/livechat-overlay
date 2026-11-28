@@ -55,6 +55,13 @@ export function overlayRetryDelayMs(attempt: number): number {
   return Math.min(OVERLAY_RETRY_BASE_MS * 2 ** Math.max(0, attempt), OVERLAY_RETRY_MAX_MS);
 }
 
+// auth:error from the backend. Older backends send no reason, only the message.
+export function isTokenRejection(data: unknown): boolean {
+  const { reason, message } = (data ?? {}) as Record<string, unknown>;
+  if (typeof reason === 'string') return reason === 'invalid_token' || reason === 'token_required';
+  return message === 'Invalid token' || message === 'Token required';
+}
+
 export function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

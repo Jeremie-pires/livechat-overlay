@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as socketIoClient, type Socket as ClientSocket } from 'socket.io-client';
-import { assertHttpUrl, type AppSettings } from './utils';
+import { assertHttpUrl, isTokenRejection, type AppSettings } from './utils';
 
 let httpServer: ReturnType<typeof createServer> | null = null;
 let localIo: SocketIOServer | null = null;
@@ -64,7 +64,7 @@ export type RemoteStatusEvent =
   | { type: 'connected' }
   | { type: 'disconnected' }
   | { type: 'connect_error'; message: string }
-  | { type: 'auth_error'; message: string };
+  | { type: 'auth_error'; message: string; tokenRejected: boolean };
 
 export async function startLocalServer(
   settings: AppSettings,
@@ -182,7 +182,7 @@ export async function startLocalServer(
     const msg = typeof (data as Record<string, unknown>)?.message === 'string'
       ? (data as Record<string, string>).message
       : 'Auth error';
-    onRemoteStatus?.({ type: 'auth_error', message: msg });
+    onRemoteStatus?.({ type: 'auth_error', message: msg, tokenRejected: isTokenRejection(data) });
   });
 
   remote.on('connect_error', (err: Error) => {

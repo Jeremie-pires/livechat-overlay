@@ -21,6 +21,7 @@ import {
   errMessage,
   isPresenceArray,
   isPresenceEntry,
+  isTokenRejection,
   normalizeSettings,
   overlayRetryDelayMs,
   DEFAULT_BACKEND_URL,
@@ -54,6 +55,8 @@ let isLocalServerRunning = false;
 let overlayHttpStatus = 0;
 let overlayRetryAttempt = 0;
 let overlayRetryTimer: ReturnType<typeof setTimeout> | null = null;
+// Set by auth:error; did-finish-load must not turn the status back to "connected" until the token changes.
+let tokenRejected = false;
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -268,12 +271,6 @@ function createControlWindow() {
   });
 }
 
-// Older backends send no reason, only the message.
-function isTokenRejection({ reason, message }: Record<string, unknown>): boolean {
-  if (typeof reason === 'string') return reason === 'invalid_token' || reason === 'token_required';
-  return message === 'Invalid token' || message === 'Token required';
-}
-
 function cancelOverlayRetry() {
   if (overlayRetryTimer) clearTimeout(overlayRetryTimer);
   overlayRetryTimer = null;
@@ -294,6 +291,7 @@ function scheduleOverlayRetry(reason: string) {
 function reloadOverlay() {
   if (!overlayWindow) return;
   updateStatus('loading', `Connexion à ${settings.backendUrl}`);
+  overlayHttpStatus = 0;
   overlayWindow.loadURL(getOverlayUrl()).catch(() => undefined);
 }
 
@@ -361,7 +359,7 @@ function createOverlayWindow() {
     }
     await applyMediaVolume();
     overlayWindow?.showInactive();
-    updateStatus('connected', `Connecté à ${settings.guildId}`);
+    if (!tokenRejected) updateStatus('connected', `Connecté à ${settings.guildId}`);
   });
 
   overlayWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -426,11 +424,14 @@ async function connectOverlay() {
   }
 
   cancelOverlayRetry();
+  overlayRetryAttempt = 0;
+  overlayHttpStatus = 0;
   try {
     await overlayWindow.loadURL(getOverlayUrl());
   } catch (err: unknown) {
     // Only report error if we didn't transition to connected/idle in the meantime
-    if ((statusType as string) === 'loading') {
+    // ERR_ABORTED: the load was replaced by a newer one (retry, resume), not a failure.
+    if ((statusType as string) === 'loading' && !errMessage(err).includes('ERR_ABORTED')) {
       console.error('Failed to load overlay URL:', err);
       updateStatus('error', `Erreur de chargement: ${errMessage(err)}`);
     }
@@ -447,6 +448,7 @@ function registerIpc() {
   ipcMain.handle('app:save-settings', async (_event, nextSettings: Partial<AppSettings>) => {
     const prev = settings;
     settings = normalizeSettings(nextSettings);
+    if (settings.clientToken !== prev.clientToken) tokenRejected = false;
     await saveSettingsToDisk();
     applyLoginItemSettings();
     applyOverlayPlacement();
@@ -619,6 +621,7 @@ function registerIpc() {
     controlWindow?.webContents.send('auth:error', data);
     // A rejected token never fixes itself: keep the status red until the user pastes a new one.
     if (isTokenRejection(obj)) {
+      tokenRejected = true;
       updateStatus('error', 'Token invalide — refais /client sur Discord et colle le nouveau token');
     }
   });
