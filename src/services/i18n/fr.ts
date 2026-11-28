@@ -113,6 +113,7 @@ export const frLang: typeof enLang = {
 
   noClientConnectedWarning:
     "⚠️ Aucun écran n'est connecté sur ce serveur : personne ne verra ce message. Ouvre l'app ou le lien donné par `/client`.",
+  fullDurationUnknown: 'Durée de la vidéo introuvable : indique un temps en secondes au lieu de `full`.',
   invalidDuration: 'La durée doit être comprise entre 1 et 3600 secondes.',
   invalidUrl: 'Le lien fourni est invalide.',
   invalidAudioUrl:

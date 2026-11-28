@@ -109,6 +109,7 @@ export const enLang = {
 
   noClientConnectedWarning:
     '⚠️ No screen is connected on this server: nobody will see this message. Open the app or the link given by `/client`.',
+  fullDurationUnknown: 'The media duration could not be found: give a time in seconds instead of `full`.',
   invalidDuration: 'Duration must be between 1 and 3600 seconds.',
   invalidUrl: 'The provided URL is invalid.',
   invalidAudioUrl: 'The audio URL is invalid. Only YouTube links or direct audio URLs (mp3, wav, etc.) are accepted.',

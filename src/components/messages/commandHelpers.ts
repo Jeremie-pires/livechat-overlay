@@ -173,7 +173,8 @@ export async function executeMessageHandler(
     isFullDuration ? await resolveFullDuration(audioInfo, mediaDuration, url) : mediaDuration,
   );
   if (durationError) {
-    await replyError(interaction, 'invalidDuration');
+    // "full" is always well-formed here: the error means the media duration could not be found.
+    await replyError(interaction, isFullDuration ? 'fullDurationUnknown' : 'invalidDuration');
     return;
   }
 
