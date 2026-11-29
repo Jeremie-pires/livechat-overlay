@@ -28,3 +28,5 @@ Older entries moved out of `AI_STATE.md` to keep it short. Append only.
 - 2026-11-28 yt-dlp stays current through a weekly CI rebuild pulled by a host timer, not Watchtower (it needs the Docker socket).
 - 2026-11-28 TikTok posts blocked in France get a clear reply; no proxy (free options are unreliable or unsafe).
 - 2026-11-28 The prod compose keeps `build: .` next to the GHCR `image:`, so a failed pull never stops the bot.
+- 2026-11-28 yt-dlp enables Deno then Node for the JS challenge solver — Deno is recommended upstream; Node keeps local runs working.
+- 2026-11-29 The desktop log file uses a small in-house logger (`desktop-client/src/logger.ts`) instead of `electron-log` — no new dependency for an append-and-rotate file.

@@ -14,7 +14,9 @@ import {
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import fs from 'fs/promises';
+import os from 'os';
 import path from 'path';
+import { initLogger, log } from './logger';
 import {
   assertHttpUrl,
   clampVolume,
@@ -127,6 +129,11 @@ function getOverlayUrl() {
 }
 
 function updateStatus(type: OverlayStatusType, message: string) {
+  if (type !== statusType || message !== statusMessage) {
+    const line = `overlay ${type}: ${message}`;
+    if (type === 'error') log.warn(line);
+    else log.info(line);
+  }
   statusType = type;
   statusMessage = message;
   controlWindow?.webContents.send('overlay:status', { type, message });
@@ -202,7 +209,7 @@ function createTray() {
     icon = nativeImage.createFromPath(getTrayIconPath());
     tray = new Tray(icon);
   } catch (err) {
-    console.error('[TRAY] Failed to create tray icon:', err);
+    log.error(`tray icon failed: ${errMessage(err)}`);
     controlWindow?.show();
     return;
   }
@@ -419,7 +426,7 @@ async function connectOverlay() {
         controlWindow?.webContents.send('local-server:url-changed', getLocalObsUrl());
       })
       .catch((err: unknown) => {
-        console.error('[LocalServer] Failed to start:', errMessage(err));
+        log.error(`OBS server failed to start: ${errMessage(err)}`);
       });
   }
 
@@ -432,7 +439,6 @@ async function connectOverlay() {
     // Only report error if we didn't transition to connected/idle in the meantime
     // ERR_ABORTED: the load was replaced by a newer one (retry, resume), not a failure.
     if ((statusType as string) === 'loading' && !errMessage(err).includes('ERR_ABORTED')) {
-      console.error('Failed to load overlay URL:', err);
       updateStatus('error', `Erreur de chargement: ${errMessage(err)}`);
     }
   }
@@ -477,7 +483,7 @@ function registerIpc() {
           controlWindow?.webContents.send('local-server:url-changed', getLocalObsUrl());
         })
         .catch((err: unknown) => {
-          console.error('[LocalServer] Failed to restart:', errMessage(err));
+          log.error(`OBS server failed to restart: ${errMessage(err)}`);
         });
     }
     controlWindow?.webContents.send('overlay:settings-changed', settings);
@@ -626,6 +632,17 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('app:open-logs', async () => {
+    const dir = app.getPath('logs');
+    await fs.mkdir(dir, { recursive: true });
+    // openPath resolves with an error message instead of rejecting.
+    const error = await shell.openPath(dir);
+    if (error) {
+      log.warn(`open logs folder failed: ${error}`);
+      throw new Error(error);
+    }
+  });
+
   ipcMain.handle('clipboard:write', (_event, text: string) => {
     clipboard.writeText(text);
   });
@@ -682,12 +699,14 @@ function setupAutoUpdater() {
   autoUpdater.autoInstallOnAppQuit = true;
 
   autoUpdater.on('update-downloaded', (info) => {
+    log.info(`update downloaded: v${info.version}`);
     const releaseNotes = normalizeReleaseNotes(info.releaseNotes as string | ReleaseNote[] | null);
     controlWindow?.webContents.send('update:downloaded', { version: info.version, releaseNotes });
   });
 
-  autoUpdater.on('error', () => {
-    // Silent — update check failures shouldn't interrupt the user
+  autoUpdater.on('error', (err) => {
+    // Not shown in the UI — update check failures shouldn't interrupt the user
+    log.warn(`auto-update error: ${errMessage(err)}`);
   });
 
   ipcMain.handle('update:install', () => {
@@ -700,11 +719,22 @@ function setupAutoUpdater() {
 }
 
 async function bootstrap() {
+  try {
+    initLogger(app.getPath('logs'));
+  } catch (err) {
+    console.error('Log file unavailable:', errMessage(err));
+  }
   await loadSettingsFromDisk();
+  log.info(
+    `start v${app.getVersion()} ${process.platform} ${os.release()} electron ${process.versions.electron}` +
+      ` backend=${settings.backendUrl} guild=${settings.guildId || 'none'} token=${settings.clientToken ? 'set' : 'missing'}`,
+  );
   applyLoginItemSettings();
   registerIpc();
+  powerMonitor.on('suspend', () => log.info('system suspend'));
   // After sleep the socket is often dead and the page stale: start over.
   powerMonitor.on('resume', () => {
+    log.info('system resume: reloading overlay');
     cancelOverlayRetry();
     overlayRetryAttempt = 0;
     reloadOverlay();
@@ -730,7 +760,12 @@ app.on('before-quit', () => {
   }
 });
 
+process.on('unhandledRejection', (reason) => {
+  log.error(`unhandled rejection: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`);
+});
+
 process.on('uncaughtException', (err) => {
+  log.error(`uncaught exception: ${err.stack ?? err.message}`);
   dialog.showErrorBox('Erreur inattendue — LiveChatCCB Desktop', err.message);
   app.quit();
 });
@@ -759,6 +794,7 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     bootstrap().catch((err: Error) => {
+      log.error(`startup failed: ${err.stack ?? err.message}`);
       dialog.showErrorBox('Erreur au démarrage — LiveChatCCB Desktop', err.message);
       app.quit();
     });

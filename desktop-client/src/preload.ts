@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('livechat', {
   },
   installUpdate: () => ipcRenderer.invoke('update:install'),
   openExternal: (url: string) => ipcRenderer.invoke('app:open-external', url) as Promise<void>,
+  openLogs: () => ipcRenderer.invoke('app:open-logs') as Promise<void>,
   copyToClipboard: (text: string) => ipcRenderer.invoke('clipboard:write', text) as Promise<void>,
   getObsUrl: () => ipcRenderer.invoke('local-server:get-url') as Promise<string>,
   onObsUrlChanged: (callback: (url: string) => void) => {
@@ -110,6 +111,7 @@ declare global {
       onUserLeft: (callback: (data: { id: string }) => void) => () => void;
       installUpdate: () => Promise<void>;
       openExternal: (url: string) => Promise<void>;
+      openLogs: () => Promise<void>;
       copyToClipboard: (text: string) => Promise<void>;
       getObsUrl: () => Promise<string>;
       onObsUrlChanged: (callback: (url: string) => void) => () => void;
