@@ -24,3 +24,4 @@ Older entries moved out of `AI_STATE.md` to keep it short. Append only.
 - 2026-11-01 A YouTube link's duration is fetched with yt-dlp only for `full`.
 - 2026-11-14 `trustProxy` lists trusted proxy ranges instead of a hop count. `CF-Connecting-IP` is not used because the origin is reachable without Cloudflare, so the header could be forged.
 - 2026-11-14 The SonarCloud S1313 alerts on the Cloudflare ranges are accepted rather than moving the list to a data file — the ranges are public and only select which `X-Forwarded-For` hop to trust.
+- 2026-11-14 The reverse proxy rejects non-Cloudflare sources on HTTPS; port 80 stays open — certificate renewal may use HTTP-01.
