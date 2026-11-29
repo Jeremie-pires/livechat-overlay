@@ -586,6 +586,16 @@ function bindEvents() {
     }
   }
 
+  const openLogsBtn = document.getElementById('openLogsBtn');
+  openLogsBtn?.addEventListener('click', () => {
+    window.livechat.openLogs().catch(() => {
+      const label = openLogsBtn.querySelector('span');
+      if (!label) return;
+      label.textContent = "Impossible d'ouvrir le dossier des logs";
+      setTimeout(() => { label.textContent = 'Ouvrir les logs'; }, 3000);
+    });
+  });
+
   // Overlay toggle
   elements.toggleOverlayBtn.addEventListener('click', toggleOverlay);
 

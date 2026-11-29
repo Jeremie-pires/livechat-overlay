@@ -10,15 +10,16 @@ _Updated: 2026-11-29_
   - CI tags `latest` from `main` only and rebuilds weekly for a fresh yt-dlp.
   - Desktop (unreleased): overlay retry with backoff and on wake-up, lasting token error status, OBS status reset on disconnect.
   - `tsc --noEmit` clean, jscpd at 0 clones (the announce handlers now share `beginOwnerAnnounce`), LF enforced by `.gitattributes`.
-- Branch pushed and PR #85 opened to `develop`; local agent tooling and a stray root `main.js` are now gitignored.
+- PR #85 merged into `develop`; desktop `v1.3.3-rc.1` published as a pre-release.
+- Desktop log file (2026-11-29): `logger.ts` writes the connection timeline to `main.log` in the Electron logs folder (1 MB, one rotated `main.old.log`, tokens redacted); an "Ouvrir les logs" button opens the folder. Shipped as `v1.3.3-rc.2`.
 
 ## Current state
-PR #85 (26 commits on top of `develop`) is open and not merged. All checks pass: CI `quality-and-tests`, `docker` and the SonarCloud gate (its only security issue, the unpinned yt-dlp `pip3 install` in the `Dockerfile`, was accepted as intended). Locally, 537 tests pass and lint, type-check and jscpd are clean. Prod still runs `main` and builds its image on the host; the prod compose file now also names the GHCR image, so a host timer can pull the weekly rebuild. The desktop app changes need a release.
+`develop` holds the reliability work and the desktop log file; `main` (prod) does not yet. The SonarCloud issue on the unpinned yt-dlp `pip3 install` in the `Dockerfile` was accepted as intended. Locally, 545 tests pass and lint, type-check and jscpd are clean. Prod still runs `main` and builds its image on the host; the prod compose file now also names the GHCR image, so a host timer can pull the weekly rebuild. The desktop app changes need a release.
 
 ## Next steps
-1. Merge PR #85 into `develop`, then test on dev.
-2. Deploy the backend before any desktop release: the desktop no longer forces `botOnline` on new messages.
-3. Desktop release: `-rc` tested on two PCs, release notes chosen first.
+1. Test `v1.3.3-rc.2` against a backend running `develop` (smoke test list: token, bot restart, sleep, Wi-Fi cut, `/send` without screen, media).
+2. Deploy the backend (`develop` to `main`) before handing the rc to beta testers: the desktop no longer forces `botOnline` on new messages.
+3. Beta testers send `main.log` with the time of any problem; promote to stable `v1.3.3` once clean.
 4. Decide the migration step for one client token per guild (see Open issues).
 
 ## Open issues
@@ -32,5 +33,4 @@ PR #85 (26 commits on top of `develop`) is open and not merged. All checks pass:
 
 ## Decisions
 Older entries: `docs/decisions.md`.
-- 2026-11-28 yt-dlp enables Deno then Node for the JS challenge solver — Deno is recommended upstream; Node keeps local runs working.
 - 2026-11-29 Agent skills, slash commands and `skills-lock.json` stay local (gitignored), not versioned with the project.
