@@ -70,6 +70,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.ref_name }}"
+          # actions/checkout leaves the tag pointing at the commit, without the annotation: fetch the tag object itself.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           NOTES=$(git tag -l --format='%(contents)' "$TAG")
           FLAGS=""
           if [ "${{ steps.detect.outputs.type }}" = "prerelease" ]; then
