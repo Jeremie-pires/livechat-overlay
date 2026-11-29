@@ -1,6 +1,6 @@
-import { ChatInputCommandInteraction, EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { broadcastToAllGuilds } from '../../services/broadcast';
-import { announceMessageOption, rejectNonOwner } from './ownerCommands';
+import { announceMessageOption, beginOwnerAnnounce } from './ownerCommands';
 
 export const announceCommand = () => ({
   data: new SlashCommandBuilder()
@@ -9,11 +9,9 @@ export const announceCommand = () => ({
     .addStringOption(announceMessageOption),
   bypassChannelCheck: true,
   handler: async (interaction: ChatInputCommandInteraction) => {
-    if (await rejectNonOwner(interaction)) return;
+    const message = await beginOwnerAnnounce(interaction);
+    if (message === null) return;
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    const message = interaction.options.getString('message', true);
     const results = await broadcastToAllGuilds(rosetty.t('announceCommandTitle')!, message, 0x3498db);
 
     const sent = results.filter((r) => r.status === 'SUCCESS').length;

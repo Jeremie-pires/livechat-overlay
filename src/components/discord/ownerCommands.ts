@@ -13,3 +13,11 @@ export async function rejectNonOwner(interaction: ChatInputCommandInteraction): 
 // The announcement text option shared by /announce and /announce-guild.
 export const announceMessageOption = (option: SlashCommandStringOption) =>
   option.setName('message').setDescription(rosetty.t('announceCommandOptionDescription')!).setRequired(true);
+
+// Common start of the announce handlers: owner check, deferred ephemeral reply, then the announcement text.
+// Returns null when the caller was refused.
+export async function beginOwnerAnnounce(interaction: ChatInputCommandInteraction): Promise<string | null> {
+  if (await rejectNonOwner(interaction)) return null;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  return interaction.options.getString('message', true);
+}
