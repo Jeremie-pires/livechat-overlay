@@ -32,3 +32,4 @@ Older entries moved out of `AI_STATE.md` to keep it short. Append only.
 - 2026-11-29 The desktop log file uses a small in-house logger (`desktop-client/src/logger.ts`) instead of `electron-log` — no new dependency for an append-and-rotate file.
 - 2026-11-29 Agent skills, slash commands and `skills-lock.json` stay local (gitignored), not versioned with the project.
 - 2026-11-29 The SonarCloud issue on the unpinned yt-dlp install is accepted, not fixed by pinning — yt-dlp must track upstream fixes through the weekly rebuild.
+- 2026-11-29 Desktop `v1.3.3` went stable after the rc was tested against a `develop` backend, with the backend deployed first — the app relies on the new `server:status`.
