@@ -210,7 +210,8 @@
   </head>
 
   <body>
-    <button class="absolute z-50 rounded-full bg-red-500 px-4 text-white pointer-events-auto" id="disappear">
+    <!-- Shown only when the browser blocks autoplay: a click unlocks sound for the next media. -->
+    <button class="absolute z-50 rounded-full bg-red-500 px-4 text-white pointer-events-auto" id="disappear" style="display: none">
       Click on me so i can disappear <br />(Fix Autoplay, Browser Source > Right Click > Interact / Interragir <br />and
       click on button.)
     </button>
@@ -248,13 +249,9 @@
       const isDesktop = urlParams.get('client') === 'desktop';
 
       if (disappearBtn) {
-        if (isDesktop) {
+        disappearBtn.addEventListener('click', () => {
           disappearBtn.style.display = 'none';
-        } else {
-          disappearBtn.addEventListener('click', () => {
-            disappearBtn.style.display = 'none';
-          });
-        }
+        });
       }
 
       // Volume control — stores current level so new players inherit it.
@@ -551,6 +548,7 @@
                     await player.play();
                   } catch (e) {
                     console.warn('Autoplay blocked:', e);
+                    if (disappearBtn && !isDesktop && e?.name === 'NotAllowedError') disappearBtn.style.display = 'block';
                   }
                 },
                 { once: true },

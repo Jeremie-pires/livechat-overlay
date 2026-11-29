@@ -23,7 +23,6 @@ import {
   errMessage,
   isPresenceArray,
   isPresenceEntry,
-  isTokenRejection,
   normalizeSettings,
   overlayRetryDelayMs,
   DEFAULT_BACKEND_URL,
@@ -31,7 +30,7 @@ import {
   type AppSettings,
   type PresenceEntry,
 } from './utils';
-import { startLocalServer, stopLocalServer, getLocalObsUrl, setLocalServerVolume, type RemoteStatusEvent } from './local-server';
+import { startLocalServer, stopLocalServer, getLocalObsUrl, getLocalServerOrigin, setLocalServerVolume, type RemoteStatusEvent } from './local-server';
 
 type OverlayStatusType = 'idle' | 'loading' | 'connected' | 'error';
 
@@ -120,14 +119,23 @@ function getSelectedDisplay() {
   return screen.getPrimaryDisplay();
 }
 
+// The overlay goes through the local server, whose Node socket holds the only backend connection:
+// some networks let Node reach the backend but not the overlay page's own WebSocket.
 function getOverlayUrl() {
-  const base = assertHttpUrl(settings.backendUrl).href.replace(/\/$/, '');
   const guildId = encodeURIComponent(settings.guildId);
   const size = settings.overlaySize;
   const position = encodeURIComponent(settings.overlayPosition);
-  const tokenParam = settings.clientToken ? `&token=${encodeURIComponent(settings.clientToken)}` : '';
   // volume avoids a first media at full volume before __setVolume runs.
-  return `${base}/client?guildId=${guildId}&client=desktop&size=${size}&position=${position}&volume=${settings.volume}${tokenParam}`;
+  return `${getLocalServerOrigin()}/client?guildId=${guildId}&client=desktop&size=${size}&position=${position}&volume=${settings.volume}`;
+}
+
+function handleRemoteStatus(event: RemoteStatusEvent) {
+  controlWindow?.webContents.send('local-server:remote-status', event);
+  // A rejected token never fixes itself: keep the status red until the user pastes a new one.
+  if (event.type === 'auth_error' && event.tokenRejected) {
+    tokenRejected = true;
+    updateStatus('error', 'Token invalide — refais /client sur Discord et colle le nouveau token');
+  }
 }
 
 function updateStatus(type: OverlayStatusType, message: string) {
@@ -426,17 +434,16 @@ async function connectOverlay() {
   updateStatus('loading', `Connexion à ${settings.backendUrl}`);
   overlayWindow.showInactive();
 
-  if (!isLocalServerRunning && settings.guildId) {
-    startLocalServer(settings, (event: RemoteStatusEvent) => {
-      controlWindow?.webContents.send('local-server:remote-status', event);
-    })
-      .then(() => {
-        isLocalServerRunning = true;
-        controlWindow?.webContents.send('local-server:url-changed', getLocalObsUrl());
-      })
-      .catch((err: unknown) => {
-        log.error(`OBS server failed to start: ${errMessage(err)}`);
-      });
+  if (!isLocalServerRunning) {
+    try {
+      await startLocalServer(settings, handleRemoteStatus);
+      isLocalServerRunning = true;
+      controlWindow?.webContents.send('local-server:url-changed', getLocalObsUrl());
+    } catch (err: unknown) {
+      log.error(`local server failed to start: ${errMessage(err)}`);
+      updateStatus('error', `Serveur local impossible à démarrer: ${errMessage(err)}`);
+      return;
+    }
   }
 
   cancelOverlayRetry();
@@ -491,11 +498,11 @@ function registerIpc() {
         settings.clientToken !== prev.clientToken ||
         settings.localServerPort !== prev.localServerPort)
     ) {
-      startLocalServer(settings, (event: RemoteStatusEvent) => {
-        controlWindow?.webContents.send('local-server:remote-status', event);
-      })
+      startLocalServer(settings, handleRemoteStatus)
         .then(() => {
           controlWindow?.webContents.send('local-server:url-changed', getLocalObsUrl());
+          // The port or the room may have changed under the overlay page.
+          reloadOverlay();
         })
         .catch((err: unknown) => {
           log.error(`OBS server failed to restart: ${errMessage(err)}`);
@@ -639,17 +646,6 @@ function registerIpc() {
     if (typeof obj?.maintenance !== 'boolean') return;
     if (lastServerStatus) lastServerStatus = { ...lastServerStatus, maintenance: obj.maintenance };
     controlWindow?.webContents.send('server:maintenance', data);
-  });
-
-  ipcMain.on('auth:error', (_event, data: unknown) => {
-    const obj = data as Record<string, unknown>;
-    if (typeof obj?.message !== 'string') return;
-    controlWindow?.webContents.send('auth:error', data);
-    // A rejected token never fixes itself: keep the status red until the user pastes a new one.
-    if (isTokenRejection(obj)) {
-      tokenRejected = true;
-      updateStatus('error', 'Token invalide — refais /client sur Discord et colle le nouveau token');
-    }
   });
 
   ipcMain.handle('app:open-logs', async () => {
