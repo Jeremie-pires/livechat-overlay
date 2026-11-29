@@ -350,6 +350,11 @@ function createOverlayWindow() {
     overlayWindow.webContents.getUserAgent().replace(/ Electron\/[\d.]+/, ''),
   );
 
+  // The overlay page's own socket is invisible otherwise: Chromium reports failed scripts and WebSockets here.
+  overlayWindow.webContents.on('console-message', (_event, level, message, line) => {
+    if (level >= 2) log.warn(`overlay console (line ${line}): ${message}`);
+  });
+
   overlayWindow.webContents.on('did-navigate', (_event, _url, httpResponseCode) => {
     overlayHttpStatus = httpResponseCode;
   });
