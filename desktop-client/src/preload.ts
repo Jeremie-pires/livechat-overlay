@@ -9,9 +9,15 @@ type OverlayStatus = {
   message: string;
 };
 
+type AppState = {
+  status: OverlayStatus;
+  server: { botOnline: boolean; maintenance: boolean } | null;
+};
+
 contextBridge.exposeInMainWorld('livechat', {
   getSettings: () => ipcRenderer.invoke('app:get-settings') as Promise<AppSettings>,
   getVersion: () => ipcRenderer.invoke('app:get-version') as Promise<string>,
+  getState: () => ipcRenderer.invoke('app:get-state') as Promise<AppState>,
   getDisplays: () => ipcRenderer.invoke('app:get-displays') as Promise<Array<{ id: number; label: string; primary: boolean }>>,
   saveSettings: (settings: Partial<AppSettings>) => ipcRenderer.invoke('app:save-settings', settings) as Promise<AppSettings>,
   connect: () => ipcRenderer.invoke('overlay:connect') as Promise<OverlayStatus>,
@@ -91,6 +97,7 @@ declare global {
     livechat: {
       getSettings: () => Promise<AppSettings>;
       getVersion: () => Promise<string>;
+      getState: () => Promise<AppState>;
       getDisplays: () => Promise<Array<{ id: number; label: string; primary: boolean }>>;
       saveSettings: (settings: Partial<AppSettings>) => Promise<AppSettings>;
       connect: () => Promise<OverlayStatus>;
