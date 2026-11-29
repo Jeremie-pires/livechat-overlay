@@ -25,3 +25,6 @@ Older entries moved out of `AI_STATE.md` to keep it short. Append only.
 - 2026-11-14 `trustProxy` lists trusted proxy ranges instead of a hop count. `CF-Connecting-IP` is not used because the origin is reachable without Cloudflare, so the header could be forged.
 - 2026-11-14 The SonarCloud S1313 alerts on the Cloudflare ranges are accepted rather than moving the list to a data file — the ranges are public and only select which `X-Forwarded-For` hop to trust.
 - 2026-11-14 The reverse proxy rejects non-Cloudflare sources on HTTPS; port 80 stays open — certificate renewal may use HTTP-01.
+- 2026-11-28 yt-dlp stays current through a weekly CI rebuild pulled by a host timer, not Watchtower (it needs the Docker socket).
+- 2026-11-28 TikTok posts blocked in France get a clear reply; no proxy (free options are unreliable or unsafe).
+- 2026-11-28 The prod compose keeps `build: .` next to the GHCR `image:`, so a failed pull never stops the bot.

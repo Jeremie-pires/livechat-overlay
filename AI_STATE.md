@@ -9,13 +9,14 @@ _Updated: 2026-11-29_
   - yt-dlp: stderr logged, Deno and curl-cffi in the image, retry without cookies, clear reply for TikTok posts blocked in France.
   - CI tags `latest` from `main` only and rebuilds weekly for a fresh yt-dlp.
   - Desktop (unreleased): overlay retry with backoff and on wake-up, lasting token error status, OBS status reset on disconnect.
-  - `tsc --noEmit` clean, duplication factored, LF enforced by `.gitattributes`.
+  - `tsc --noEmit` clean, jscpd at 0 clones (the announce handlers now share `beginOwnerAnnounce`), LF enforced by `.gitattributes`.
+- Branch pushed and PR #85 opened to `develop`; local agent tooling and a stray root `main.js` are now gitignored.
 
 ## Current state
-The branch has 26 commits on top of `develop` and is pushed with a PR to `develop`. 537 tests pass, lint and type-check are clean, jscpd duplication is 0.2 %. Prod still runs `main` and builds its image on the host; the prod compose file now also names the GHCR image, so a host timer can pull the weekly rebuild. The desktop app changes need a release.
+PR #85 (26 commits on top of `develop`) is open and not merged. All checks pass: CI `quality-and-tests`, `docker` and the SonarCloud gate (its only security issue, the unpinned yt-dlp `pip3 install` in the `Dockerfile`, was accepted as intended). Locally, 537 tests pass and lint, type-check and jscpd are clean. Prod still runs `main` and builds its image on the host; the prod compose file now also names the GHCR image, so a host timer can pull the weekly rebuild. The desktop app changes need a release.
 
 ## Next steps
-1. Push the branch, open a PR to `develop`, check CI and the SonarCloud gate.
+1. Merge PR #85 into `develop`, then test on dev.
 2. Deploy the backend before any desktop release: the desktop no longer forces `botOnline` on new messages.
 3. Desktop release: `-rc` tested on two PCs, release notes chosen first.
 4. Decide the migration step for one client token per guild (see Open issues).
@@ -31,8 +32,5 @@ The branch has 26 commits on top of `develop` and is pushed with a PR to `develo
 
 ## Decisions
 Older entries: `docs/decisions.md`.
-- 2026-11-28 yt-dlp stays current through a weekly CI rebuild pulled by a host timer, not Watchtower (it needs the Docker socket).
-- 2026-11-28 TikTok posts blocked in France get a clear reply; no proxy (free options are unreliable or unsafe).
-- 2026-11-28 The prod compose keeps `build: .` next to the GHCR `image:`, so a failed pull never stops the bot.
 - 2026-11-28 yt-dlp enables Deno then Node for the JS challenge solver — Deno is recommended upstream; Node keeps local runs working.
 - 2026-11-29 Agent skills, slash commands and `skills-lock.json` stay local (gitignored), not versioned with the project.
