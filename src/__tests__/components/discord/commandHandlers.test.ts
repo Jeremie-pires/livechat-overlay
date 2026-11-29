@@ -224,7 +224,9 @@ describe('sendCommand — I-04 prisma.queue.create error boundary', () => {
 
     const cmd = sendCommand();
     const optionsGet = vi.fn((key: string) => {
-      if (key === (global as Record<string, unknown>).rosetty?.t?.('sendCommandOptionURL'))
+      if (
+        key === (global as unknown as { rosetty?: { t?: (k: string) => string } }).rosetty?.t?.('sendCommandOptionURL')
+      )
         return { value: 'https://example.com', attachment: null };
       return null;
     });

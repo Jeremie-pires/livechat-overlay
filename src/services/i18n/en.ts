@@ -24,6 +24,11 @@ export const enLang = {
   clientCommandsAnswer: 'Here are the connection settings to enter in the app:',
   clientCommandsUrlLabel: 'Server URL',
   clientCommandsGuildIdLabel: 'Discord Guild ID',
+  clientCommandsTokenLabel: '🔑 Client token',
+  clientCommandsTokenHelp:
+    'Paste this token in the desktop app (Server tab).\n⚠️ This token replaces the previous one — update the app if it is already set up.',
+  clientCommandGuildOnly:
+    'Run this command in the server where you want to show the LiveChat, not in a direct message.',
 
   sendCommand: 'send',
   sendCommandDescription: 'Send content to stream',
@@ -107,6 +112,10 @@ export const enLang = {
   announceGuildCommandDescription: 'Send an announcement to a specific server (bot owner only)',
   announceGuildCommandOptionGuildId: 'Target server ID',
 
+  noClientConnectedWarning:
+    '⚠️ No screen is connected on this server: nobody will see this message. Open the app or the link given by `/client`.',
+  fullDurationUnknown: 'The media duration could not be found: give a time in seconds instead of `full`.',
+  tiktokGeoBlocked: 'This TikTok video is not available from the server region (France).',
   invalidDuration: 'Duration must be between 1 and 3600 seconds.',
   invalidUrl: 'The provided URL is invalid.',
   invalidAudioUrl: 'The audio URL is invalid. Only YouTube links or direct audio URLs (mp3, wav, etc.) are accepted.',

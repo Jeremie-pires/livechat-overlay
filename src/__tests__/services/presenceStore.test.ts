@@ -58,19 +58,22 @@ describe('presenceStore — delta sync', () => {
     expect(ps.getSocketEntries('s1')).toEqual([]);
   });
 
-  it('add() replaces old socket entry on reconnect — same user, new socket', () => {
+  it('lists a user with two sockets once, keeping the earliest connection', () => {
+    vi.spyOn(Date, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(2000);
     ps.add('g1', 's1', 'u1', 'Alice', null);
     ps.add('g1', 's2', 'u1', 'Alice', null);
-    expect(ps.get('g1')).toHaveLength(1);
-    expect(ps.getSocketEntries('s1')).toEqual([]);
-    expect(ps.getSocketEntries('s2')).toEqual([{ guildId: 'g1', discordUserId: 'u1' }]);
+    expect(ps.get('g1')).toEqual([{ id: 'u1', displayName: 'Alice', connectedAt: 1000, avatarUrl: null }]);
+    expect(ps.getAll().g1).toHaveLength(1);
   });
 
-  it('removeSocket() on a replaced socket keeps the user present', () => {
+  it('keeps the user present while one of their sockets is still connected', () => {
     ps.add('g1', 's1', 'u1', 'Alice', null);
     ps.add('g1', 's2', 'u1', 'Alice', null);
-    expect(ps.removeSocket('s1')).toEqual([]);
+    expect(ps.removeSocket('s2')).toEqual(['g1']);
+    expect(ps.hasUser('g1', 'u1')).toBe(true);
     expect(ps.get('g1')).toHaveLength(1);
+    ps.removeSocket('s1');
+    expect(ps.hasUser('g1', 'u1')).toBe(false);
   });
 
   it('removeSocket() returns affected guildIds', () => {

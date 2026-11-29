@@ -11,6 +11,7 @@ vi.mock('../../services/session', () => ({
 vi.mock('../../services/presenceStore', () => ({
   presenceStore: {
     getSocketEntries: vi.fn().mockReturnValue([]),
+    hasUser: vi.fn().mockReturnValue(false),
     add: vi.fn(),
     get: vi.fn().mockReturnValue([]),
     removeSocket: vi.fn(),
@@ -93,6 +94,9 @@ describe('loadSocket — join-room token auth', () => {
   let connectionHandler: ((socket: unknown) => void) | null = null;
   let joinRoomHandler: ((payload: unknown) => Promise<void>) | null = null;
   let socketJoin: ReturnType<typeof vi.fn>;
+  let socketEmit: ReturnType<typeof vi.fn>;
+  let roomEmit: ReturnType<typeof vi.fn>;
+  let lastSocket: { disconnected: boolean };
   let warnSpy: ReturnType<typeof vi.fn>;
   let clientSessionFindUnique: ReturnType<typeof vi.fn>;
   let socketCounter = 0;
@@ -131,6 +135,8 @@ describe('loadSocket — join-room token auth', () => {
   beforeEach(() => {
     socketCounter++;
     socketJoin = vi.fn();
+    socketEmit = vi.fn();
+    roomEmit = vi.fn();
     warnSpy = vi.fn();
     (global as Record<string, unknown>).logger = {
       debug: vi.fn(),
@@ -144,9 +150,12 @@ describe('loadSocket — join-room token auth', () => {
       on: vi.fn().mockImplementation((event: string, cb: unknown) => {
         if (event === 'join-room') joinRoomHandler = cb as (p: unknown) => Promise<void>;
       }),
-      emit: vi.fn(),
+      emit: socketEmit,
       join: socketJoin,
+      to: vi.fn().mockReturnValue({ emit: roomEmit }),
+      disconnected: false,
     };
+    lastSocket = socket;
     connectionHandler!(socket);
     clientSessionFindUnique.mockReset();
   });
@@ -185,10 +194,121 @@ describe('loadSocket — join-room token auth', () => {
     expect(socketJoin).toHaveBeenCalledWith('production:messages-123456789');
   });
 
+  it('wrong environment prefix → auth:error with reason bad_room', async () => {
+    await joinRoomHandler!({ id: 'staging:messages-123456789', token: 'tok' });
+    expect(socketJoin).not.toHaveBeenCalled();
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', expect.objectContaining({ reason: 'bad_room' }));
+  });
+
+  it('invalid token → auth:error with reason invalid_token', async () => {
+    clientSessionFindUnique.mockResolvedValue(null);
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'unknown' });
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', { reason: 'invalid_token', message: 'Invalid token' });
+  });
+
+  it('DB error → auth:error with reason server_error', async () => {
+    clientSessionFindUnique.mockRejectedValue(new Error('db locked'));
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(socketJoin).not.toHaveBeenCalled();
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', expect.objectContaining({ reason: 'server_error' }));
+  });
+
+  it('second join within 5 s → auth:error with reason rate_limited', async () => {
+    clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(socketJoin).toHaveBeenCalledTimes(1);
+    expect(socketEmit).toHaveBeenCalledWith('auth:error', expect.objectContaining({ reason: 'rate_limited' }));
+  });
+
+  it('first socket of a user → userJoined broadcast to the room', async () => {
+    clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(roomEmit).toHaveBeenCalledWith('userJoined', expect.objectContaining({ id: 'u1' }));
+    expect(socketEmit).not.toHaveBeenCalledWith('auth:error', expect.anything());
+  });
+
+  it('second socket of a user already present → no userJoined broadcast', async () => {
+    const { presenceStore } = await import('../../services/presenceStore');
+    vi.mocked(presenceStore.hasUser).mockReturnValueOnce(true);
+    clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(socketJoin).toHaveBeenCalled();
+    expect(roomEmit).not.toHaveBeenCalled();
+  });
+
+  it('socket gone during the session lookup → no presence entry added', async () => {
+    const { presenceStore } = await import('../../services/presenceStore');
+    clientSessionFindUnique.mockImplementation(async () => {
+      lastSocket.disconnected = true;
+      return { guildId: '123456789', discordUserId: 'u1', displayName: 'U' };
+    });
+    await joinRoomHandler!({ id: 'production:messages-123456789', token: 'tok' });
+    expect(presenceStore.add).not.toHaveBeenCalled();
+    expect(roomEmit).not.toHaveBeenCalled();
+  });
+
   it('hashToken is called with the provided token string', async () => {
     const { hashToken } = await import('../../services/session');
     clientSessionFindUnique.mockResolvedValue({ guildId: '123456789', discordUserId: 'u1', displayName: 'U' });
     await joinRoomHandler!({ id: 'production:messages-123456789', token: 'mytoken' });
     expect(vi.mocked(hashToken)).toHaveBeenCalledWith('mytoken');
+  });
+});
+
+// ── server:status broadcast (a socket connected before the bot was ready must turn green) ──
+
+describe('broadcastServerStatus', () => {
+  const READY = 0;
+  const DISCONNECTED = 5;
+
+  function setDiscordClient(ready: boolean, shardStatuses: number[]) {
+    (global as Record<string, unknown>).discordClient = {
+      isReady: () => ready,
+      ws: { shards: shardStatuses.map((status) => ({ status })) },
+    };
+  }
+
+  beforeEach(() => {
+    (global as Record<string, unknown>).prisma = {
+      stats: { findUnique: vi.fn().mockResolvedValue({ silentMode: false }) },
+    };
+    (global as Record<string, unknown>).logger = { error: vi.fn() };
+  });
+
+  it('a socket that got botOnline: false before ready receives botOnline: true once ready', async () => {
+    const { broadcastServerStatus } = await import('../../loaders/socketLoader');
+    const io = { emit: vi.fn() };
+
+    setDiscordClient(false, [READY]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+    setDiscordClient(true, [READY]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+
+    expect(io.emit).toHaveBeenNthCalledWith(1, 'server:status', { botOnline: false, maintenance: false });
+    expect(io.emit).toHaveBeenNthCalledWith(2, 'server:status', { botOnline: true, maintenance: false });
+  });
+
+  it('reports the bot offline when a shard is disconnected for good', async () => {
+    const { broadcastServerStatus } = await import('../../loaders/socketLoader');
+    const io = { emit: vi.fn() };
+
+    setDiscordClient(true, [READY, DISCONNECTED]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+
+    expect(io.emit).toHaveBeenCalledWith('server:status', { botOnline: false, maintenance: false });
+  });
+
+  it('logs and emits nothing when the stats lookup fails', async () => {
+    const { broadcastServerStatus } = await import('../../loaders/socketLoader');
+    const io = { emit: vi.fn() };
+    (global as Record<string, unknown>).prisma = {
+      stats: { findUnique: vi.fn().mockRejectedValue(new Error('db down')) },
+    };
+
+    setDiscordClient(true, [READY]);
+    await broadcastServerStatus(io as unknown as FastifyCustomInstance['io']);
+
+    expect(io.emit).not.toHaveBeenCalled();
   });
 });

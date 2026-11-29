@@ -96,6 +96,34 @@ describe('executeMessageHandler — custom duration', () => {
     expect(queueCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ duration: 96 }) });
   });
 
+  it('"full" with an unknown duration asks for a time in seconds', async () => {
+    measureContentProcessing.mockResolvedValue({
+      processingMs: 10,
+      contentInfo: { contentType: 'youtube', mediaDuration: undefined },
+    });
+    getYouTubeDuration.mockResolvedValue(undefined);
+    const interaction = makeInteraction({ url: 'https://youtu.be/abc', duration: 'full' });
+
+    await executeMessageHandler(interaction as never, config);
+
+    expect(queueCreate).not.toHaveBeenCalled();
+    expect(rosetty.t).toHaveBeenCalledWith('fullDurationUnknown');
+    expect(rosetty.t).not.toHaveBeenCalledWith('invalidDuration');
+  });
+
+  it('replies that a region-blocked TikTok is unavailable and queues nothing', async () => {
+    measureContentProcessing.mockResolvedValue({
+      processingMs: 10,
+      contentInfo: { contentType: 'video/tiktok', mediaDuration: undefined, geoBlocked: true },
+    });
+    const interaction = makeInteraction({ url: 'https://www.tiktok.com/@u/video/1' });
+
+    await executeMessageHandler(interaction as never, config);
+
+    expect(queueCreate).not.toHaveBeenCalled();
+    expect(rosetty.t).toHaveBeenCalledWith('tiktokGeoBlocked');
+  });
+
   it('does not call yt-dlp for a YouTube link without "full"', async () => {
     measureContentProcessing.mockResolvedValue({
       processingMs: 10,

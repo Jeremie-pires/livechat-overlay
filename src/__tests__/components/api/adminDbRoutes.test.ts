@@ -66,20 +66,17 @@ describe('GET /api/admin/db/guilds — auth guard', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    // @ts-ignore
-    global.prisma = {
+    (global as Record<string, unknown>).prisma = {
       guild: mockPrismaGuild(),
       broadcastLog: mockPrismaBroadcastLog(),
     };
-    // @ts-ignore
-    global.discordClient = {
+    (global as Record<string, unknown>).discordClient = {
       guilds: {
         cache: { get: vi.fn().mockReturnValue(undefined) },
         fetch: vi.fn().mockRejectedValue(new Error('Unknown Guild')),
       },
     };
-    // @ts-ignore
-    global.logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    (global as Record<string, unknown>).logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
     app = await buildApp();
   });
 
@@ -207,8 +204,7 @@ describe('DELETE /api/admin/db/guilds/:id — auth + validation', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    // @ts-ignore
-    global.prisma = { guild: mockPrismaGuild(), botEvent: { create: vi.fn() } };
+    (global as Record<string, unknown>).prisma = { guild: mockPrismaGuild(), botEvent: { create: vi.fn() } };
     app = await buildApp();
   });
 
@@ -264,8 +260,7 @@ describe('DELETE /api/admin/db/guilds/:id — auth + validation', () => {
   it('returns 200 with deletedId and creates BotEvent audit log', async () => {
     const mockDelete = vi.fn().mockResolvedValue({});
     const mockCreateEvent = vi.fn().mockResolvedValue({});
-    // @ts-ignore
-    global.prisma = {
+    (global as Record<string, unknown>).prisma = {
       guild: {
         findUnique: vi.fn().mockResolvedValue({ id: '123456789012345678' }),
         delete: mockDelete,
@@ -304,13 +299,11 @@ describe('GET /api/admin/db/guilds — REST fallback on cache miss (I-09)', () =
     };
     const fetchedGuild = { name: 'Fetched Guild', iconURL: vi.fn(() => null) };
     const mockFetch = vi.fn().mockResolvedValue(fetchedGuild);
-    // @ts-ignore
-    global.prisma = {
+    (global as Record<string, unknown>).prisma = {
       guild: { findMany: vi.fn().mockResolvedValue([guild]) },
       broadcastLog: { findMany: vi.fn().mockResolvedValue([]) },
     };
-    // @ts-ignore
-    global.discordClient = {
+    (global as Record<string, unknown>).discordClient = {
       guilds: {
         cache: { get: vi.fn().mockReturnValue(undefined) },
         fetch: mockFetch,
@@ -333,20 +326,17 @@ describe('GET /api/admin/db/guilds — REST fallback on cache miss (I-09)', () =
       maxMediaTime: null,
       displayMediaFull: false,
     };
-    // @ts-ignore
-    global.prisma = {
+    (global as Record<string, unknown>).prisma = {
       guild: { findMany: vi.fn().mockResolvedValue([guild]) },
       broadcastLog: { findMany: vi.fn().mockResolvedValue([]) },
     };
-    // @ts-ignore
-    global.discordClient = {
+    (global as Record<string, unknown>).discordClient = {
       guilds: {
         cache: { get: vi.fn().mockReturnValue(undefined) },
         fetch: vi.fn().mockRejectedValue(new Error('Unknown Guild')),
       },
     };
-    // @ts-ignore
-    global.logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    (global as Record<string, unknown>).logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
 
     const res = await app.inject({ method: 'GET', url: '/api/admin/db/guilds', headers: { cookie: AUTH_COOKIE } });
     expect(res.statusCode).toBe(200);
@@ -361,8 +351,7 @@ describe('GET /api/admin/db/broadcasts/latest', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    // @ts-ignore
-    global.prisma = { broadcastLog: mockPrismaBroadcastLog() };
+    (global as Record<string, unknown>).prisma = { broadcastLog: mockPrismaBroadcastLog() };
     app = await buildApp();
   });
 
@@ -417,8 +406,7 @@ describe('GET /api/admin/db/broadcasts/latest', () => {
         createdAt: new Date(),
       },
     ];
-    // @ts-ignore
-    global.prisma = {
+    (global as Record<string, unknown>).prisma = {
       broadcastLog: {
         findFirst: vi.fn().mockResolvedValue({ runId: 'run-abc', createdAt: new Date() }),
         findMany: vi.fn().mockResolvedValue(rows),

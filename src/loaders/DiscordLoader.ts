@@ -29,6 +29,7 @@ import { setupCommand } from '../components/discord/setupCommand';
 import { announceCommand } from '../components/discord/announceCommand';
 import { announceGuildCommand } from '../components/discord/announceGuildCommand';
 import { maintenanceCommand } from '../components/discord/maintenanceCommand';
+import { broadcastServerStatus } from './socketLoader';
 
 export const loadDiscord = async (fastify: FastifyCustomInstance) => {
   const rest = new REST({ version: '10' }).setToken(env.DISCORD_TOKEN);
@@ -49,6 +50,7 @@ export const loadDiscord = async (fastify: FastifyCustomInstance) => {
   loadMessagesWorker(fastify);
 
   client.once(Events.ClientReady, async (readyClient) => {
+    void broadcastServerStatus(fastify.io);
     logger.info(`[DISCORD] ${rosetty.t('discordBotReady', { username: readyClient.user.tag })}`);
     logger.info(
       `[DISCORD] ${rosetty.t('discordInvite', {
@@ -93,6 +95,13 @@ export const loadDiscord = async (fastify: FastifyCustomInstance) => {
     ]);
     process.exit(0);
   };
+
+  client.on(Events.ShardDisconnect, (event, shardId) => {
+    logger.warn(`[DISCORD] Shard ${shardId} disconnected for good (code ${event.code})`);
+    void broadcastServerStatus(fastify.io);
+  });
+  client.on(Events.ShardResume, () => void broadcastServerStatus(fastify.io));
+  client.on(Events.ShardReady, () => void broadcastServerStatus(fastify.io));
 
   process.once('SIGTERM', handleShutdown);
   process.once('SIGINT', handleShutdown);

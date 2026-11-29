@@ -1,0 +1,12 @@
+# Sunday 05:00 local time, two hours after the scheduled CI rebuild (03:00 UTC).
+# Enable with: systemctl daemon-reload && systemctl enable --now livechat-image-update.timer
+[Unit]
+Description=Weekly LiveChat bot image update
+
+[Timer]
+OnCalendar=Sun *-*-* 05:00:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

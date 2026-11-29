@@ -35,3 +35,10 @@ declare global {
     io: ServerSocketIo<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
   }
 }
+
+// fastify.decorate('io', …) in server.ts: plugins receive a plain FastifyInstance, which must carry io too.
+declare module 'fastify' {
+  interface FastifyInstance {
+    io: ServerSocketIo<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+  }
+}

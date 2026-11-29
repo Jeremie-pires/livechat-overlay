@@ -1,7 +1,6 @@
-import { createHash, randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
 import { CommandInteraction, EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
-
-const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
+import { hashToken } from '../../services/session';
 
 export const clientCommand = () => ({
   data: new SlashCommandBuilder()
@@ -12,7 +11,12 @@ export const clientCommand = () => ({
     const parsed = new URL(env.API_URL);
     parsed.port = '';
     const baseUrl = parsed.toString().replace(/\/$/, '');
-    const guildId = interaction.guildId ?? '';
+    // A session without a guild can never join a room: refuse instead of handing out a dead token.
+    const { guildId } = interaction;
+    if (!guildId) {
+      await interaction.reply({ content: rosetty.t('clientCommandGuildOnly')!, flags: MessageFlags.Ephemeral });
+      return;
+    }
     const discordUserId = interaction.user.id;
     const displayName = interaction.user.displayName || interaction.user.username;
 
@@ -30,8 +34,8 @@ export const clientCommand = () => ({
           { name: rosetty.t('clientCommandsUrlLabel')!, value: `\`${baseUrl}\``, inline: false },
           { name: rosetty.t('clientCommandsGuildIdLabel')!, value: `\`${guildId}\``, inline: false },
           {
-            name: '🔑 Token client',
-            value: `\`${token}\`\nColle ce token dans l'app desktop (onglet Serveur).\n⚠️ Ce token remplace l'ancien — mets à jour l'app si déjà configurée.`,
+            name: rosetty.t('clientCommandsTokenLabel')!,
+            value: `\`${token}\`\n${rosetty.t('clientCommandsTokenHelp')!}`,
             inline: false,
           },
         ),

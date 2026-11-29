@@ -1,5 +1,6 @@
 import { ChatInputCommandInteraction, EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { applyMaintenanceMode } from '../../services/broadcast';
+import { rejectNonOwner } from './ownerCommands';
 
 export const maintenanceCommand = () => ({
   data: new SlashCommandBuilder()
@@ -17,13 +18,7 @@ export const maintenanceCommand = () => ({
     ),
   bypassChannelCheck: true,
   handler: async (interaction: ChatInputCommandInteraction) => {
-    if (!env.DISCORD_OWNER_ID || interaction.user.id !== env.DISCORD_OWNER_ID) {
-      await interaction.reply({
-        embeds: [new EmbedBuilder().setTitle(rosetty.t('notAllowed')!).setColor(0xe74c3c)],
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
+    if (await rejectNonOwner(interaction)) return;
 
     const silentMode = interaction.options.getString('mode', true) === 'on';
 

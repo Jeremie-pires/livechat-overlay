@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as socketIoClient, type Socket as ClientSocket } from 'socket.io-client';
-import { assertHttpUrl, type AppSettings } from './utils';
+import { assertHttpUrl, isTokenRejection, type AppSettings } from './utils';
 
 let httpServer: ReturnType<typeof createServer> | null = null;
 let localIo: SocketIOServer | null = null;
@@ -55,11 +55,16 @@ export function setLocalServerVolume(volume: number): void {
   }
 }
 
+function offlineStatus(previous: unknown): { botOnline: false; maintenance: boolean } {
+  const maintenance = (previous as { maintenance?: unknown } | null)?.maintenance === true;
+  return { botOnline: false, maintenance };
+}
+
 export type RemoteStatusEvent =
   | { type: 'connected' }
   | { type: 'disconnected' }
   | { type: 'connect_error'; message: string }
-  | { type: 'auth_error'; message: string };
+  | { type: 'auth_error'; message: string; tokenRejected: boolean };
 
 export async function startLocalServer(
   settings: AppSettings,
@@ -100,6 +105,7 @@ export async function startLocalServer(
   io.on('connection', (socket) => {
     socket.emit('server:env', activeEnv);
     if (lastServerStatus !== null) socket.emit('server:status', lastServerStatus);
+    socket.emit('set-volume', activeVolume / 100);
 
     socket.on('join-room', (payload: string | { id: string; token?: string }) => {
       const roomId = typeof payload === 'string' ? payload : payload?.id;
@@ -154,10 +160,6 @@ export async function startLocalServer(
   });
 
   remote.on('new-message', (data: unknown) => {
-    if (!lastServerStatus || (lastServerStatus as { botOnline?: boolean }).botOnline !== true) {
-      lastServerStatus = { botOnline: true, maintenance: false };
-      io.emit('server:status', lastServerStatus);
-    }
     io.to(`${activeEnv}:messages-${settings.guildId}`).emit('new-message', data);
   });
 
@@ -170,6 +172,9 @@ export async function startLocalServer(
   });
 
   remote.on('disconnect', () => {
+    // The backend sends a fresh server:status on reconnect; until then OBS must not show a stale "online".
+    lastServerStatus = offlineStatus(lastServerStatus);
+    io.emit('server:status', lastServerStatus);
     onRemoteStatus?.({ type: 'disconnected' });
   });
 
@@ -177,7 +182,7 @@ export async function startLocalServer(
     const msg = typeof (data as Record<string, unknown>)?.message === 'string'
       ? (data as Record<string, string>).message
       : 'Auth error';
-    onRemoteStatus?.({ type: 'auth_error', message: msg });
+    onRemoteStatus?.({ type: 'auth_error', message: msg, tokenRejected: isTokenRejection(data) });
   });
 
   remote.on('connect_error', (err: Error) => {

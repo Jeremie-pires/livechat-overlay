@@ -1,4 +1,17 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, screen, shell, Tray } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  powerMonitor,
+  safeStorage,
+  screen,
+  shell,
+  Tray,
+} from 'electron';
 import { autoUpdater } from 'electron-updater';
 import fs from 'fs/promises';
 import path from 'path';
@@ -8,7 +21,9 @@ import {
   errMessage,
   isPresenceArray,
   isPresenceEntry,
+  isTokenRejection,
   normalizeSettings,
+  overlayRetryDelayMs,
   DEFAULT_BACKEND_URL,
   DEFAULT_SETTINGS,
   type AppSettings,
@@ -36,6 +51,12 @@ let statusType: OverlayStatusType = 'idle';
 let statusMessage = 'Prêt';
 let settings = { ...DEFAULT_SETTINGS };
 let isLocalServerRunning = false;
+// HTTP status of the last overlay page load: did-finish-load also fires on 429/502 error pages.
+let overlayHttpStatus = 0;
+let overlayRetryAttempt = 0;
+let overlayRetryTimer: ReturnType<typeof setTimeout> | null = null;
+// Set by auth:error; did-finish-load must not turn the status back to "connected" until the token changes.
+let tokenRejected = false;
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -101,7 +122,8 @@ function getOverlayUrl() {
   const size = settings.overlaySize;
   const position = encodeURIComponent(settings.overlayPosition);
   const tokenParam = settings.clientToken ? `&token=${encodeURIComponent(settings.clientToken)}` : '';
-  return `${base}/client?guildId=${guildId}&client=desktop&size=${size}&position=${position}${tokenParam}`;
+  // volume avoids a first media at full volume before __setVolume runs.
+  return `${base}/client?guildId=${guildId}&client=desktop&size=${size}&position=${position}&volume=${settings.volume}${tokenParam}`;
 }
 
 function updateStatus(type: OverlayStatusType, message: string) {
@@ -249,7 +271,33 @@ function createControlWindow() {
   });
 }
 
+function cancelOverlayRetry() {
+  if (overlayRetryTimer) clearTimeout(overlayRetryTimer);
+  overlayRetryTimer = null;
+}
+
+// Network not ready at Windows startup, a deploy, a Cloudflare error page: reload until the page answers 200.
+function scheduleOverlayRetry(reason: string) {
+  if (!overlayWindow || overlayRetryTimer) return;
+  const delay = overlayRetryDelayMs(overlayRetryAttempt);
+  overlayRetryAttempt += 1;
+  updateStatus('error', `${reason} — nouvel essai dans ${Math.round(delay / 1000)} s`);
+  overlayRetryTimer = setTimeout(() => {
+    overlayRetryTimer = null;
+    reloadOverlay();
+  }, delay);
+}
+
+function reloadOverlay() {
+  if (!overlayWindow) return;
+  updateStatus('loading', `Connexion à ${settings.backendUrl}`);
+  overlayHttpStatus = 0;
+  overlayWindow.loadURL(getOverlayUrl()).catch(() => undefined);
+}
+
 function destroyOverlayWindow() {
+  cancelOverlayRetry();
+  overlayRetryAttempt = 0;
   if (!overlayWindow) {
     return;
   }
@@ -292,7 +340,16 @@ function createOverlayWindow() {
     overlayWindow.webContents.getUserAgent().replace(/ Electron\/[\d.]+/, ''),
   );
 
+  overlayWindow.webContents.on('did-navigate', (_event, _url, httpResponseCode) => {
+    overlayHttpStatus = httpResponseCode;
+  });
+
   overlayWindow.webContents.on('did-finish-load', async () => {
+    if (overlayHttpStatus !== 200) {
+      scheduleOverlayRetry(`Le serveur a répondu ${overlayHttpStatus}`);
+      return;
+    }
+    overlayRetryAttempt = 0;
     if (overlayWindow) {
       await overlayWindow.webContents.insertCSS(`
         #disappear, #empty-state {
@@ -302,7 +359,7 @@ function createOverlayWindow() {
     }
     await applyMediaVolume();
     overlayWindow?.showInactive();
-    updateStatus('connected', `Connecté à ${settings.guildId}`);
+    if (!tokenRejected) updateStatus('connected', `Connecté à ${settings.guildId}`);
   });
 
   overlayWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -310,7 +367,9 @@ function createOverlayWindow() {
       return;
     }
 
-    updateStatus('error', `Impossible de charger l'overlay (${errorCode}) ${errorDescription}`);
+    // -3 (ERR_ABORTED) is a load replaced by a newer one, not a failure.
+    if (errorCode === -3) return;
+    scheduleOverlayRetry(`Impossible de charger l'overlay (${errorCode}) ${errorDescription}`);
   });
 
   overlayWindow.webContents.on('will-navigate', (e, url) => {
@@ -364,11 +423,15 @@ async function connectOverlay() {
       });
   }
 
+  cancelOverlayRetry();
+  overlayRetryAttempt = 0;
+  overlayHttpStatus = 0;
   try {
     await overlayWindow.loadURL(getOverlayUrl());
   } catch (err: unknown) {
     // Only report error if we didn't transition to connected/idle in the meantime
-    if ((statusType as string) === 'loading') {
+    // ERR_ABORTED: the load was replaced by a newer one (retry, resume), not a failure.
+    if ((statusType as string) === 'loading' && !errMessage(err).includes('ERR_ABORTED')) {
       console.error('Failed to load overlay URL:', err);
       updateStatus('error', `Erreur de chargement: ${errMessage(err)}`);
     }
@@ -385,6 +448,7 @@ function registerIpc() {
   ipcMain.handle('app:save-settings', async (_event, nextSettings: Partial<AppSettings>) => {
     const prev = settings;
     settings = normalizeSettings(nextSettings);
+    if (settings.clientToken !== prev.clientToken) tokenRejected = false;
     await saveSettingsToDisk();
     applyLoginItemSettings();
     applyOverlayPlacement();
@@ -555,6 +619,11 @@ function registerIpc() {
     const obj = data as Record<string, unknown>;
     if (typeof obj?.message !== 'string') return;
     controlWindow?.webContents.send('auth:error', data);
+    // A rejected token never fixes itself: keep the status red until the user pastes a new one.
+    if (isTokenRejection(obj)) {
+      tokenRejected = true;
+      updateStatus('error', 'Token invalide — refais /client sur Discord et colle le nouveau token');
+    }
   });
 
   ipcMain.handle('clipboard:write', (_event, text: string) => {
@@ -634,6 +703,12 @@ async function bootstrap() {
   await loadSettingsFromDisk();
   applyLoginItemSettings();
   registerIpc();
+  // After sleep the socket is often dead and the page stale: start over.
+  powerMonitor.on('resume', () => {
+    cancelOverlayRetry();
+    overlayRetryAttempt = 0;
+    reloadOverlay();
+  });
   createControlWindow();
   createTray();
   updateStatus('idle', statusMessage);

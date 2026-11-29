@@ -78,6 +78,13 @@ export const checkRouteAuth = (
   return { ok: true, token: token as string };
 };
 
+// Read-only routes (GET, SSE): a valid session is enough, no CSRF token.
+export const requireSession = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
+  if (!isValidSession(getSessionToken(req.headers.cookie))) {
+    await reply.status(401).send({ error: 'Unauthorized' });
+  }
+};
+
 export const requireAuth = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
   const auth = checkRouteAuth(req.headers.cookie, req.headers['x-csrf-token']);
   if (!auth.ok) {
