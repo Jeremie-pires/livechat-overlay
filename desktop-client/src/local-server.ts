@@ -274,6 +274,8 @@ export async function stopLocalServer(): Promise<void> {
       return;
     }
     httpServer.close(() => resolve());
+    // The overlay's Chromium keeps preconnected sockets that never send a request: close() alone waits on them.
+    httpServer.closeAllConnections();
     httpServer = null;
   });
 }
