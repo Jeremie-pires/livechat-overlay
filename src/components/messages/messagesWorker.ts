@@ -1,17 +1,10 @@
 import { addMilliseconds, addSeconds } from 'date-fns';
 import { env } from '../../services/env';
 import { QueueType } from '../../services/prisma/loadPrisma';
+import { presenceStore } from '../../services/presenceStore';
 
 const MESSAGE_SYNC_LEAD_TIME_MS = 1200;
 const REQUEUE_INTERVAL_MS = 250;
-const MAX_MEDIA_DURATION_S = 3600;
-
-export function resolveMediaDurationMs(mediaDuration: unknown): number {
-  const rawDuration = Number(mediaDuration);
-  const finiteDuration = Number.isFinite(rawDuration) ? rawDuration : 0;
-  const seconds = Math.min(Math.max(finiteDuration, 0), MAX_MEDIA_DURATION_S);
-  return seconds * 1000 || 5000;
-}
 
 type MediaType = 'image' | 'video' | 'audio' | 'link' | 'text';
 
@@ -109,6 +102,11 @@ export const executeMessagesWorker = async (fastify: FastifyCustomInstance) => {
     displayAt: dequeuedAt + MESSAGE_SYNC_LEAD_TIME_MS,
   });
   logger.debug(`[SOCKET] New message ${lastMessage.id} (guild: ${lastMessage.discordGuildId})`);
+  if (!presenceStore.hasClients(lastMessage.discordGuildId)) {
+    logger.info(
+      `[SOCKET] Message ${lastMessage.id} sent to guild ${lastMessage.discordGuildId} with no client connected`,
+    );
+  }
 
   const emittedAt = Date.now();
 
@@ -180,8 +178,6 @@ export const executeMessagesWorker = async (fastify: FastifyCustomInstance) => {
       },
     }),
   ]);
-
-  return resolveMediaDurationMs(sanitizedContent.mediaDuration);
 };
 
 export const loadMessagesWorker = async (fastify: FastifyCustomInstance) => {

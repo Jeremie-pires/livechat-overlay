@@ -119,3 +119,17 @@ describe('ClientRoutes — static assets', () => {
     expect(res.body.length).toBeGreaterThan(0);
   });
 });
+
+describe('ClientRoutes — socket.io client', () => {
+  it('serves the socket.io client bundled with the server under /client', async () => {
+    const app = Fastify();
+    await app.register(ClientRoutes(), { prefix: '/client' });
+
+    const res = await app.inject({ method: 'GET', url: '/client/socket.io.min.js' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('application/javascript');
+    expect(res.body).toContain('Socket.IO');
+    await app.close();
+  });
+});

@@ -3,6 +3,10 @@ import { resolve, sep } from 'path';
 
 const IMG_DIR = resolve(__dirname, 'img');
 
+// Served under /client/ rather than /socket.io/: the desktop app's local OBS server proxies /client/*
+// to the backend, while engine.io swallows every /socket.io/ path before it.
+const SOCKET_IO_CLIENT = resolve(require.resolve('socket.io'), '..', '..', 'client-dist', 'socket.io.min.js');
+
 const ALLOWED_IMG_EXT = /\.(svg|png|jpe?g|webp)$/i;
 const SAFE_FILENAME = /^[\w.-]+$/;
 
@@ -36,6 +40,11 @@ export const ClientRoutes = () =>
         return fs.createReadStream(resolve(__dirname, filename));
       });
     }
+
+    fastify.get('/socket.io.min.js', async function (req, reply) {
+      reply.type('application/javascript');
+      return fs.createReadStream(SOCKET_IO_CLIENT);
+    });
 
     fastify.get('/img/:filename', async function (req, reply) {
       const { filename } = req.params as { filename: string };

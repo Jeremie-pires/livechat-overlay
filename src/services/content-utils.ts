@@ -1,12 +1,12 @@
 import https from 'node:https';
 import fetch from 'node-fetch';
-import { fileTypeFromBuffer } from 'file-type';
+import { fromBuffer } from 'file-type';
 import mime from 'mime-types';
 import { runProcess } from './spawn-process';
 import { assertPublicHttpUrl, type AssertedUrl } from './url-guard';
 import { env } from './env';
 import { findOrCreateProxy } from './video-proxy-cache';
-import { extractVideoUrl, extractAudioUrl } from './ytdlp';
+import { extractVideoUrl, extractAudioUrl, YtdlpGeoBlockedError, type YtdlpResult } from './ytdlp';
 
 const MAX_HTML_CHARS = 256 * 1024;
 const FETCH_TIMEOUT_MS = 5_000;
@@ -16,17 +16,33 @@ const YOUTUBE_CONTENT_TYPE = 'video/youtube';
 const TIKTOK_CONTENT_TYPE = 'video/tiktok';
 const TWITTER_CONTENT_TYPE = 'video/twitter';
 
-async function probeDuration(url: string): Promise<number | undefined> {
-  const val = await runProcess(
+// `url` is usually pinned to the resolved IP: `host` is the original host (with port), sent as the
+// Host header. Without it, CDNs such as Cloudflare answer 403 and no duration is found.
+async function probeDuration(url: string, host: string): Promise<number | undefined> {
+  const { value, failure } = await runProcess(
     env.FFPROBE_PATH,
-    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', url],
+    [
+      '-v',
+      'error',
+      // A playlist must not make ffprobe open local files or other protocols.
+      '-protocol_whitelist',
+      'http,https,tcp,tls',
+      '-headers',
+      `Host: ${host}\r\n`,
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'default=noprint_wrappers=1:nokey=1',
+      url,
+    ],
     FFPROBE_TIMEOUT_MS,
     (stdout) => {
       const s = Number.parseFloat(stdout.trim());
       return Number.isFinite(s) && s > 0 ? s : null;
     },
   );
-  return val ?? undefined;
+  if (value === null) logger.warn({ host, failure }, 'ffprobe: no duration found');
+  return value ?? undefined;
 }
 
 interface OpenGraphResult {
@@ -334,10 +350,12 @@ async function readHtmlStreamUntilOg(body: NodeJS.ReadableStream | null): Promis
     }
   } finally {
     // Drop the underlying socket as soon as we are done reading
-    if (typeof (body as { destroy?: () => void }).destroy === 'function') {
-      (body as { destroy: () => void }).destroy();
-    } else if (typeof (body as { cancel?: () => void }).cancel === 'function') {
-      (body as { cancel: () => void }).cancel();
+    // node-fetch gives a Node stream (destroy); a WHATWG stream only has cancel.
+    const closable = body as unknown as { destroy?: () => void; cancel?: () => void };
+    if (typeof closable.destroy === 'function') {
+      closable.destroy();
+    } else if (typeof closable.cancel === 'function') {
+      closable.cancel();
     }
   }
   return accumulated;
@@ -415,8 +433,22 @@ async function resolveShortLink(
   return canonical && isValidUrl(canonical) ? canonical : undefined;
 }
 
+async function extractTikTokVideo(url: string): Promise<YtdlpResult | null | 'geoBlocked'> {
+  try {
+    return await extractVideoUrl(url, env.YTDLP_COOKIES);
+  } catch (error) {
+    if (error instanceof YtdlpGeoBlockedError) return 'geoBlocked';
+    throw error;
+  }
+}
+
 async function handleTikTokUrl(url: string, urlGuard: AssertedUrl) {
-  const extracted = await extractVideoUrl(url, env.YTDLP_COOKIES);
+  const extracted = await extractTikTokVideo(url);
+  // The iframe fallback is blocked for viewers of the same region too: report it instead.
+  if (extracted === 'geoBlocked') {
+    logger.warn({ url }, 'tiktok: post blocked in the server region');
+    return { contentType: TIKTOK_CONTENT_TYPE, mediaDuration: undefined, mediaIsShort: false, geoBlocked: true };
+  }
   if (extracted) {
     logger.info({ url, duration: extracted.duration }, 'tiktok: yt-dlp extraction succeeded');
     const proxyUrl = buildProxyUrl(url, extracted.url, extracted.headers);
@@ -431,7 +463,7 @@ async function handleTwitterUrl(url: string, urlGuard: AssertedUrl) {
   const streamUrl = await resolveCobaltUrl(url);
   if (streamUrl) {
     logger.info({ url }, 'twitter: cobalt resolution succeeded');
-    const mediaDuration = await probeDuration(streamUrl);
+    const mediaDuration = await probeDuration(streamUrl, new URL(streamUrl).host);
     const proxyUrl = buildProxyUrl(url, streamUrl);
     return { contentType: 'video/mp4', mediaDuration, mediaIsShort: false, resolvedUrl: proxyUrl };
   }
@@ -467,7 +499,7 @@ async function resolveGenericContentInfo(
         if (!Number.isNaN(cl) && cl > 52_428_800) {
           logger.debug({ url: effectiveUrl }, 'content-type probe skipped — Content-Length > 50 MB');
         } else {
-          const res = await fileTypeFromBuffer(await file.arrayBuffer());
+          const res = await fromBuffer(await file.arrayBuffer());
           if (res) contentType = res.mime;
         }
       }
@@ -479,7 +511,7 @@ async function resolveGenericContentInfo(
   let mediaDuration: number | undefined;
   try {
     const [pinnedFfprobeUrl] = buildPinnedFetchArgs(effectiveGuard, {}, {});
-    mediaDuration = await probeDuration(pinnedFfprobeUrl);
+    mediaDuration = await probeDuration(pinnedFfprobeUrl, effectiveGuard.url.host);
   } catch (error) {
     logger.debug({ err: error }, 'ffprobe duration detection failed');
   }
@@ -567,7 +599,7 @@ export async function getAudioInfoFromUrl(url: string): Promise<AudioInfo | null
       return null;
     }
     const [pinnedFfprobeUrl] = buildPinnedFetchArgs(guard, {}, {});
-    const duration = await probeDuration(pinnedFfprobeUrl);
+    const duration = await probeDuration(pinnedFfprobeUrl, guard.url.host);
     return { audioUrl: url, audioDuration: duration };
   } catch (error) {
     logger.debug({ err: error }, 'audio: HEAD check failed');

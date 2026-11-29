@@ -30,7 +30,7 @@ vi.mock('child_process', async (importOriginal) => {
 });
 
 vi.mock('file-type', () => ({
-  fileTypeFromBuffer: vi.fn().mockResolvedValue(null),
+  fromBuffer: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../../services/video-proxy-cache', () => ({
@@ -89,7 +89,7 @@ beforeEach(() => {
   logMock = Object.fromEntries(LOG_KEYS.map((k) => [k, vi.fn()]));
   logMock.child = vi.fn().mockReturnThis();
   (global as Record<string, unknown>).logger = logMock;
-  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as dns.LookupAddress[]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as never);
   vi.mocked(spawn).mockImplementation(() => spawnExitCode());
 });
 
@@ -145,6 +145,20 @@ describe('getAudioInfoFromUrl — direct audio URL', () => {
     expect(result!.audioUrl).toBe(AUDIO_DIRECT_URL);
   });
 
+  it('probes the duration on the pinned IP with the original Host header', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeHeadResponse('audio/mpeg') as never);
+
+    await getAudioInfoFromUrl(AUDIO_DIRECT_URL);
+
+    const [, args] = vi.mocked(spawn).mock.calls.at(-1)!;
+    const { host } = new URL(AUDIO_DIRECT_URL);
+    // The header must end with CRLF: a bare LF makes ffmpeg send a malformed request.
+    expect(args).toEqual(expect.arrayContaining(['-headers', `Host: ${host}\r\n`, '-protocol_whitelist']));
+    expect(args[args.indexOf('-headers') + 1]).toMatch(/\r\n$/);
+    expect(args.at(-1)).toContain(PUBLIC_IP);
+    expect(args.at(-1)).not.toContain(host);
+  });
+
   it('returns null when Content-Type is video/mp4', async () => {
     vi.mocked(fetch).mockResolvedValue(makeHeadResponse('video/mp4') as never);
 
@@ -186,7 +200,7 @@ describe('getAudioInfoFromUrl — rejected domains', () => {
 
 describe('getAudioInfoFromUrl — SSRF', () => {
   it('returns null for private IP', async () => {
-    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: '192.168.1.1', family: 4 }] as dns.LookupAddress[]);
+    vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: '192.168.1.1', family: 4 }] as never);
 
     const result = await getAudioInfoFromUrl('https://internal.corp/audio.mp3');
 

@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as socketIoClient, type Socket as ClientSocket } from 'socket.io-client';
-import { assertHttpUrl, type AppSettings } from './utils';
+import { log } from './logger';
+import { assertHttpUrl, isTokenRejection, type AppSettings } from './utils';
 
 let httpServer: ReturnType<typeof createServer> | null = null;
 let localIo: SocketIOServer | null = null;
@@ -55,11 +56,16 @@ export function setLocalServerVolume(volume: number): void {
   }
 }
 
+function offlineStatus(previous: unknown): { botOnline: false; maintenance: boolean } {
+  const maintenance = (previous as { maintenance?: unknown } | null)?.maintenance === true;
+  return { botOnline: false, maintenance };
+}
+
 export type RemoteStatusEvent =
   | { type: 'connected' }
   | { type: 'disconnected' }
   | { type: 'connect_error'; message: string }
-  | { type: 'auth_error'; message: string };
+  | { type: 'auth_error'; message: string; tokenRejected: boolean };
 
 export async function startLocalServer(
   settings: AppSettings,
@@ -79,6 +85,9 @@ export async function startLocalServer(
     port += 1;
   }
   activePort = port;
+  if (port !== settings.localServerPort) {
+    log.warn(`OBS server: port ${settings.localServerPort} busy, using ${port}`);
+  }
 
   const server = createServer(async (req, res) => {
     if ((req.url ?? '').startsWith('/socket.io')) return;
@@ -100,6 +109,7 @@ export async function startLocalServer(
   io.on('connection', (socket) => {
     socket.emit('server:env', activeEnv);
     if (lastServerStatus !== null) socket.emit('server:status', lastServerStatus);
+    socket.emit('set-volume', activeVolume / 100);
 
     socket.on('join-room', (payload: string | { id: string; token?: string }) => {
       const roomId = typeof payload === 'string' ? payload : payload?.id;
@@ -141,6 +151,8 @@ export async function startLocalServer(
   });
 
   remote.on('server:status', (data: unknown) => {
+    const { botOnline, maintenance } = (data ?? {}) as Record<string, unknown>;
+    log.info(`server:status botOnline=${String(botOnline)} maintenance=${String(maintenance)}`);
     lastServerStatus = data;
     io.emit('server:status', data);
   });
@@ -154,10 +166,6 @@ export async function startLocalServer(
   });
 
   remote.on('new-message', (data: unknown) => {
-    if (!lastServerStatus || (lastServerStatus as { botOnline?: boolean }).botOnline !== true) {
-      lastServerStatus = { botOnline: true, maintenance: false };
-      io.emit('server:status', lastServerStatus);
-    }
     io.to(`${activeEnv}:messages-${settings.guildId}`).emit('new-message', data);
   });
 
@@ -165,11 +173,22 @@ export async function startLocalServer(
     io.to(`${activeEnv}:messages-${settings.guildId}`).emit('stop');
   });
 
+  // The client retries every 2-10 s while offline: log an error once, not on every attempt.
+  let lastConnectError = '';
+  let failedAttempts = 0;
+
   remote.on('connect', () => {
+    log.info(failedAttempts > 0 ? `backend connected after ${failedAttempts} failed attempts` : 'backend connected');
+    lastConnectError = '';
+    failedAttempts = 0;
     onRemoteStatus?.({ type: 'connected' });
   });
 
-  remote.on('disconnect', () => {
+  remote.on('disconnect', (reason: string) => {
+    log.warn(`backend disconnected: ${reason}`);
+    // The backend sends a fresh server:status on reconnect; until then OBS must not show a stale "online".
+    lastServerStatus = offlineStatus(lastServerStatus);
+    io.emit('server:status', lastServerStatus);
     onRemoteStatus?.({ type: 'disconnected' });
   });
 
@@ -177,11 +196,17 @@ export async function startLocalServer(
     const msg = typeof (data as Record<string, unknown>)?.message === 'string'
       ? (data as Record<string, string>).message
       : 'Auth error';
-    onRemoteStatus?.({ type: 'auth_error', message: msg });
+    const reason = (data as Record<string, unknown>)?.reason;
+    log.error(`auth:error reason=${typeof reason === 'string' ? reason : 'none'} message=${msg}`);
+    onRemoteStatus?.({ type: 'auth_error', message: msg, tokenRejected: isTokenRejection(data) });
   });
 
   remote.on('connect_error', (err: Error) => {
-    console.error('[LocalServer] Remote connection error:', err.message);
+    failedAttempts += 1;
+    if (err.message !== lastConnectError) {
+      log.warn(`backend connect_error: ${err.message}`);
+      lastConnectError = err.message;
+    }
     onRemoteStatus?.({ type: 'connect_error', message: err.message });
   });
 
@@ -194,9 +219,7 @@ export async function startLocalServer(
     server.once('error', reject);
   });
 
-  console.info(
-    `[LocalServer] OBS server → http://localhost:${port}/client?guildId=${encodeURIComponent(settings.guildId)}`,
-  );
+  log.info(`OBS server listening on http://localhost:${port}`);
 }
 
 export async function stopLocalServer(): Promise<void> {

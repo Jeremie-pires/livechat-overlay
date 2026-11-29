@@ -1,5 +1,6 @@
-import { ChatInputCommandInteraction, EmbedBuilder, MessageFlags, SlashCommandBuilder, TextChannel } from 'discord.js';
+import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder, TextChannel } from 'discord.js';
 import { classifyDiscordError, mintRunId, persistBroadcastRun } from '../../services/broadcastClassifier';
+import { announceMessageOption, beginOwnerAnnounce } from './ownerCommands';
 
 export const announceGuildCommand = () => ({
   data: new SlashCommandBuilder()
@@ -8,23 +9,13 @@ export const announceGuildCommand = () => ({
     .addStringOption((option) =>
       option.setName('guild_id').setDescription(rosetty.t('announceGuildCommandOptionGuildId')!).setRequired(true),
     )
-    .addStringOption((option) =>
-      option.setName('message').setDescription(rosetty.t('announceCommandOptionDescription')!).setRequired(true),
-    ),
+    .addStringOption(announceMessageOption),
   bypassChannelCheck: true,
   handler: async (interaction: ChatInputCommandInteraction) => {
-    if (!env.DISCORD_OWNER_ID || interaction.user.id !== env.DISCORD_OWNER_ID) {
-      await interaction.reply({
-        embeds: [new EmbedBuilder().setTitle(rosetty.t('notAllowed')!).setColor(0xe74c3c)],
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const message = await beginOwnerAnnounce(interaction);
+    if (message === null) return;
 
     const guildId = interaction.options.getString('guild_id', true);
-    const message = interaction.options.getString('message', true);
 
     const guild = await prisma.guild.findFirst({
       where: { id: guildId },

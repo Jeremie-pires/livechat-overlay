@@ -19,5 +19,7 @@
     "lib":["ES2021"]
   },
   "include": ["src/**/*", "src/types/module.d.ts"],
+  // Imports desktop-client/src, outside rootDir: that code is type-checked by desktop-client/tsconfig.json.
+  "exclude": ["src/__tests__/desktop-client"],
 }
 

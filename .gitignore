@@ -103,3 +103,10 @@ docs/*-research*.md
 
 config/
 desktop-client/ui/
+# Local AI tooling (agent skills, slash commands, lock file) — kept per machine
+.agents/
+.claude/
+skills-lock.json
+
+# Stray desktop build output at the repo root (the real one is desktop-client/dist/)
+/main.js

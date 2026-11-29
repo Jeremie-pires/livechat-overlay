@@ -9,6 +9,8 @@ import {
   isPresenceEntry,
   isPresenceArray,
   normalizeSettings,
+  overlayRetryDelayMs,
+  isTokenRejection,
   DEFAULT_BACKEND_URL,
 } from '../../../desktop-client/src/utils';
 
@@ -211,5 +213,30 @@ describe('normalizeSettings', () => {
 
   it('forces clickThrough to true regardless of input', () => {
     expect(normalizeSettings({ clickThrough: false } as never).clickThrough).toBe(true);
+  });
+});
+
+describe('overlayRetryDelayMs', () => {
+  it('doubles from 2 s and caps at 30 s', () => {
+    expect([0, 1, 2, 3, 4, 5, 20].map(overlayRetryDelayMs)).toEqual([2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  });
+
+  it('treats a negative attempt as the first one', () => {
+    expect(overlayRetryDelayMs(-1)).toBe(2000);
+  });
+});
+
+describe('isTokenRejection', () => {
+  it.each([
+    [{ reason: 'invalid_token', message: 'Invalid token' }, true],
+    [{ reason: 'token_required', message: 'Token required' }, true],
+    [{ reason: 'server_error', message: 'Server error' }, false],
+    [{ reason: 'rate_limited', message: 'Too many join attempts' }, false],
+    [{ reason: 'bad_room', message: 'Invalid room' }, false],
+    [{ message: 'Invalid token' }, true],
+    [{ message: 'Something else' }, false],
+    [null, false],
+  ])('%j → %s', (data, expected) => {
+    expect(isTokenRejection(data)).toBe(expected);
   });
 });

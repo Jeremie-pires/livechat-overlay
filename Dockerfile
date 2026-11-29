@@ -21,10 +21,12 @@ FROM node:22-alpine AS runner
 # No build toolchain (alpine-sdk / gcc / make) — native modules are copied pre-compiled from builder
 # openssl is required by the Prisma schema engine at runtime
 # yt-dlp + yt-dlp-ejs via pip (PyPI) — yt-dlp-ejs provides the n-challenge JS solver scripts
-# Node.js 22+ is required by yt-dlp's NodeJCP challenge solver (MIN_SUPPORTED_VERSION = 22)
+# Deno runs those scripts: it is the runtime yt-dlp recommends, and the solver crashes under Node 22
+# (TypeError: a.addOnDisposeCallback is not a function).
+# curl-cffi lets yt-dlp impersonate a browser, which the TikTok extractor needs.
 RUN apk update && apk upgrade --no-cache && \
-    apk add --no-cache ffmpeg openssl py3-pip && \
-    pip3 install --break-system-packages --only-binary :all: yt-dlp yt-dlp-ejs && \
+    apk add --no-cache ffmpeg openssl py3-pip deno && \
+    pip3 install --break-system-packages --only-binary :all: "yt-dlp[default,curl-cffi]" yt-dlp-ejs && \
     corepack enable && corepack prepare pnpm@8.15.9 --activate
 
 ENV HUSKY=0

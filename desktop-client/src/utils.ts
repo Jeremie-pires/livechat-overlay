@@ -47,6 +47,21 @@ export const OVERLAY_POSITION_ALLOWLIST: readonly string[] = [
 export const MIN_OVERLAY_SIZE = 320;
 export const MAX_OVERLAY_SIZE = 3840;
 
+const OVERLAY_RETRY_BASE_MS = 2_000;
+const OVERLAY_RETRY_MAX_MS = 30_000;
+
+// Backoff between overlay reload attempts: 2 s, 4 s, 8 s, 16 s, then 30 s.
+export function overlayRetryDelayMs(attempt: number): number {
+  return Math.min(OVERLAY_RETRY_BASE_MS * 2 ** Math.max(0, attempt), OVERLAY_RETRY_MAX_MS);
+}
+
+// auth:error from the backend. Older backends send no reason, only the message.
+export function isTokenRejection(data: unknown): boolean {
+  const { reason, message } = (data ?? {}) as Record<string, unknown>;
+  if (typeof reason === 'string') return reason === 'invalid_token' || reason === 'token_required';
+  return message === 'Invalid token' || message === 'Token required';
+}
+
 export function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

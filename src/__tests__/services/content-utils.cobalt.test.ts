@@ -16,7 +16,7 @@ vi.mock('child_process', () => ({
 }));
 
 vi.mock('file-type', () => ({
-  fileTypeFromBuffer: vi.fn().mockResolvedValue(null),
+  fromBuffer: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../../services/env', () => ({
@@ -30,10 +30,11 @@ vi.mock('../../services/env', () => ({
 
 vi.mock('../../services/ytdlp', () => ({
   extractVideoUrl: vi.fn(),
+  YtdlpGeoBlockedError: class YtdlpGeoBlockedError extends Error {},
 }));
 
 import fetch from 'node-fetch';
-import { extractVideoUrl } from '../../services/ytdlp';
+import { extractVideoUrl, YtdlpGeoBlockedError } from '../../services/ytdlp';
 import { getContentInformationsFromUrl, isTikTokUrl, isTwitterUrl } from '../../services/content-utils';
 
 const PUBLIC_IP = '93.184.216.34';
@@ -61,7 +62,7 @@ beforeEach(() => {
     ...Object.fromEntries(logKeys.map((k) => [k, vi.fn()])),
     child: vi.fn().mockReturnThis(),
   };
-  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as dns.LookupAddress[]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue([{ address: PUBLIC_IP, family: 4 }] as never);
 });
 
 afterEach(() => {
@@ -322,5 +323,25 @@ describe('getContentInformationsFromUrl — short-link redirect resolution after
 
     expect(result.contentType).toBe('video/tiktok');
     expect(result.resolvedUrl).toBeUndefined();
+  });
+});
+
+describe('getContentInformationsFromUrl — TikTok region block', () => {
+  it('reports geoBlocked without the iframe fallback', async () => {
+    vi.mocked(extractVideoUrl).mockRejectedValueOnce(new YtdlpGeoBlockedError('blocked'));
+
+    const result = await getContentInformationsFromUrl('https://www.tiktok.com/@user/video/7391234567890123456');
+
+    expect(result).toMatchObject({ geoBlocked: true });
+    expect(result.resolvedUrl).toBeUndefined();
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it('propagates other extraction errors', async () => {
+    vi.mocked(extractVideoUrl).mockRejectedValueOnce(new Error('boom'));
+
+    await expect(
+      getContentInformationsFromUrl('https://www.tiktok.com/@user/video/7391234567890123456'),
+    ).rejects.toThrow('boom');
   });
 });

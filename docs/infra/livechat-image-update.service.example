@@ -1,0 +1,16 @@
+# Pulls the image CI rebuilds every Sunday (latest yt-dlp) and restarts the bot on it.
+# Install as /etc/systemd/system/livechat-image-update.service, with the matching .timer.
+# If the GHCR package is private, run once as root: docker login ghcr.io
+# (token with the read:packages scope only).
+# Rollback: set image to ghcr.io/jeremie-pires/livechat-overlay:sha-<commit> (or sha-<commit>-<date> for a weekly rebuild) and run `docker compose up -d livechatccb`.
+[Unit]
+Description=Update the LiveChat bot image
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/user/livechat/LiveChatCaCaBox
+ExecStart=/usr/bin/docker compose pull livechatccb
+ExecStart=/usr/bin/docker compose up -d livechatccb
+ExecStartPost=/usr/bin/docker image prune -f

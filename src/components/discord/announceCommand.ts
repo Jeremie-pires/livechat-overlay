@@ -1,26 +1,17 @@
-import { ChatInputCommandInteraction, EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { ChatInputCommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { broadcastToAllGuilds } from '../../services/broadcast';
+import { announceMessageOption, beginOwnerAnnounce } from './ownerCommands';
 
 export const announceCommand = () => ({
   data: new SlashCommandBuilder()
     .setName('announce')
     .setDescription(rosetty.t('announceCommandDescription')!)
-    .addStringOption((option) =>
-      option.setName('message').setDescription(rosetty.t('announceCommandOptionDescription')!).setRequired(true),
-    ),
+    .addStringOption(announceMessageOption),
   bypassChannelCheck: true,
   handler: async (interaction: ChatInputCommandInteraction) => {
-    if (!env.DISCORD_OWNER_ID || interaction.user.id !== env.DISCORD_OWNER_ID) {
-      await interaction.reply({
-        embeds: [new EmbedBuilder().setTitle(rosetty.t('notAllowed')!).setColor(0xe74c3c)],
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
+    const message = await beginOwnerAnnounce(interaction);
+    if (message === null) return;
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    const message = interaction.options.getString('message', true);
     const results = await broadcastToAllGuilds(rosetty.t('announceCommandTitle')!, message, 0x3498db);
 
     const sent = results.filter((r) => r.status === 'SUCCESS').length;

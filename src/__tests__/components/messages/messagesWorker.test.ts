@@ -56,10 +56,8 @@ describe('executeMessagesWorker — empty queue behavior', () => {
       },
       guild: { findMany: vi.fn().mockResolvedValue([]) },
     };
-    // @ts-ignore
-    global.prisma = mockPrisma;
-    // @ts-ignore
-    global.logger = { debug: vi.fn(), error: vi.fn() };
+    (global as Record<string, unknown>).prisma = mockPrisma;
+    (global as Record<string, unknown>).logger = { debug: vi.fn(), error: vi.fn() };
 
     const { executeMessagesWorker } = await import('../../../components/messages/messagesWorker');
     const mockFastify = { io: { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } };

@@ -20,3 +20,13 @@ Older entries moved out of `AI_STATE.md` to keep it short. Append only.
 - 2026-10-31 The worker skips busy guilds when selecting the next message instead of requeuing it at `now + 250 ms`: requeuing reshuffled a guild's messages. `executionDate` is never rewritten. Backpressure is now `previous busyUntil − executionDate`, computed at claim time.
 - 2026-10-31 The local OBS server keeps answering `sync-time` with the PC clock, not the backend clock. The drift is under a second with Windows NTP sync and the 1.2 s display lead absorbs it; a fix would need a desktop release and an OBS retest for no visible gain.
 - 2026-10-30 The prod schema change needs `prisma db push --accept-data-loss` once, after emptying `ClientSession` — the startup `db push` refuses the new unique constraint without the flag.
+- 2026-11-01 The initial player volume goes through the `volume` attribute of the target element: Vidstack 1.12.13 only reads props at setup.
+- 2026-11-01 A YouTube link's duration is fetched with yt-dlp only for `full`.
+- 2026-11-14 `trustProxy` lists trusted proxy ranges instead of a hop count. `CF-Connecting-IP` is not used because the origin is reachable without Cloudflare, so the header could be forged.
+- 2026-11-14 The SonarCloud S1313 alerts on the Cloudflare ranges are accepted rather than moving the list to a data file — the ranges are public and only select which `X-Forwarded-For` hop to trust.
+- 2026-11-14 The reverse proxy rejects non-Cloudflare sources on HTTPS; port 80 stays open — certificate renewal may use HTTP-01.
+- 2026-11-28 yt-dlp stays current through a weekly CI rebuild pulled by a host timer, not Watchtower (it needs the Docker socket).
+- 2026-11-28 TikTok posts blocked in France get a clear reply; no proxy (free options are unreliable or unsafe).
+- 2026-11-28 The prod compose keeps `build: .` next to the GHCR `image:`, so a failed pull never stops the bot.
+- 2026-11-28 yt-dlp enables Deno then Node for the JS challenge solver — Deno is recommended upstream; Node keeps local runs working.
+- 2026-11-29 The desktop log file uses a small in-house logger (`desktop-client/src/logger.ts`) instead of `electron-log` — no new dependency for an append-and-rotate file.

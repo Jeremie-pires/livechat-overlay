@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import crypto from 'crypto';
-import Fastify from 'fastify';
+import Fastify, { type FastifyError } from 'fastify';
 import FastifyCORS from '@fastify/cors';
 import FastifyRateLimit from '@fastify/rate-limit';
 import GracefulServer from '@gquittet/graceful-server';
@@ -98,8 +98,8 @@ export const runServer = async () => {
     done();
   });
 
-  fastify.setErrorHandler((error, _req, reply) => {
-    const statusCode = (error as { statusCode?: number }).statusCode ?? 500;
+  fastify.setErrorHandler((error: FastifyError, _req, reply) => {
+    const statusCode = error.statusCode ?? 500;
     const expose = statusCode < 500 || !isDeployedMode();
     const message = expose ? error.message : 'Internal Server Error';
     return reply.status(statusCode).send({ statusCode, error: error.name ?? 'Error', message });
