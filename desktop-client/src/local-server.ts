@@ -44,6 +44,10 @@ async function proxyAsset(req: IncomingMessage, res: ServerResponse, remoteBase:
   }
 }
 
+export function getLocalServerOrigin(): string {
+  return `http://localhost:${activePort}`;
+}
+
 export function getLocalObsUrl(): string {
   if (!activeGuildId) return '';
   return `http://localhost:${activePort}/client?guildId=${encodeURIComponent(activeGuildId)}&volume=${activeVolume}`;
@@ -67,6 +71,24 @@ export type RemoteStatusEvent =
   | { type: 'connect_error'; message: string }
   | { type: 'auth_error'; message: string; tokenRejected: boolean };
 
+// Backend clock minus local clock, estimated like the overlay page does: three samples,
+// spaced past the backend's 100 ms sync-time rate limit. Never settles if the socket drops mid-way.
+function measureRemoteClockOffset(remote: ClientSocket): Promise<number> {
+  return new Promise((resolve) => {
+    const offsets: number[] = [];
+    const sample = () => {
+      const sentAt = Date.now();
+      remote.emit('sync-time', sentAt, (response: { serverNow?: unknown }) => {
+        if (typeof response?.serverNow !== 'number') return;
+        offsets.push(response.serverNow - (sentAt + (Date.now() - sentAt) / 2));
+        if (offsets.length < 3) setTimeout(sample, 150);
+        else resolve(offsets.reduce((sum, offset) => sum + offset, 0) / offsets.length);
+      });
+    };
+    sample();
+  });
+}
+
 export async function startLocalServer(
   settings: AppSettings,
   onRemoteStatus?: (event: RemoteStatusEvent) => void,
@@ -78,6 +100,9 @@ export async function startLocalServer(
   activeVolume = Math.round(Math.max(0, Math.min(100, settings.volume)));
   activeEnv = 'production';
   let lastServerStatus: unknown = null;
+  // displayAt is a backend timestamp, so local sync-time answers in backend time once the offset is known.
+  let remoteClockOffset: number | null = null;
+  let pendingSyncReplies: Array<() => void> = [];
 
   let port = settings.localServerPort ?? 3001;
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -118,13 +143,18 @@ export async function startLocalServer(
       }
     });
 
-    socket.on('sync-time', (clientSentAt: number, callback: unknown) => {
-      if (typeof callback === 'function') {
+    socket.on('sync-time', (clientSentAt: unknown, callback: unknown) => {
+      if (typeof clientSentAt !== 'number' || !Number.isFinite(clientSentAt) || typeof callback !== 'function') return;
+      // The page and this server share one clock: centring serverNow on the page's round trip
+      // makes its estimate equal remoteClockOffset, even when the reply waits for the measurement.
+      const reply = () => {
         (callback as (d: { clientSentAt: number; serverNow: number }) => void)({
           clientSentAt,
-          serverNow: Date.now(),
+          serverNow: (remoteClockOffset ?? 0) + (clientSentAt + Date.now()) / 2,
         });
-      }
+      };
+      if (remoteClockOffset === null) pendingSyncReplies.push(reply);
+      else reply();
     });
 
     socket.on('ping', () => {
@@ -165,6 +195,12 @@ export async function startLocalServer(
     io.emit('server:maintenance', data);
   });
 
+  for (const event of ['presence:update', 'userJoined', 'userLeft']) {
+    remote.on(event, (data: unknown) => {
+      io.to(`${activeEnv}:messages-${settings.guildId}`).emit(event, data);
+    });
+  }
+
   remote.on('new-message', (data: unknown) => {
     io.to(`${activeEnv}:messages-${settings.guildId}`).emit('new-message', data);
   });
@@ -182,6 +218,11 @@ export async function startLocalServer(
     lastConnectError = '';
     failedAttempts = 0;
     onRemoteStatus?.({ type: 'connected' });
+    void measureRemoteClockOffset(remote).then((offset) => {
+      remoteClockOffset = offset;
+      for (const reply of pendingSyncReplies) reply();
+      pendingSyncReplies = [];
+    });
   });
 
   remote.on('disconnect', (reason: string) => {
