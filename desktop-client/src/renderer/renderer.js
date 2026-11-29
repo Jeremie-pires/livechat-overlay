@@ -755,23 +755,12 @@ window.livechat.onMaintenance(({ maintenance }) => {
   }
 });
 
-// Only invalid_token / token_required mean the token is wrong; rate_limited, bad_room and server_error do not.
-// Older backends send no reason.
-function isTokenRejection(reason, message) {
-  if (typeof reason === 'string') return reason === 'invalid_token' || reason === 'token_required';
-  return message === 'Invalid token' || message === 'Token required';
-}
-
-window.livechat.onAuthError(({ reason, message }) => {
-  showStatusToast('error', isTokenRejection(reason, message) ? 'Token invalide' : 'Connexion refusée', message);
-});
-
 window.livechat.onObsRemoteStatus((event) => {
   if (event.type === 'auth_error') {
-    const title = event.tokenRejected === false ? 'OBS — Connexion refusée' : 'OBS — Token invalide';
+    const title = event.tokenRejected === false ? 'Connexion refusée' : 'Token invalide';
     showStatusToast('error', title, event.message ?? 'Token rejeté par le serveur.');
   } else if (event.type === 'connect_error') {
-    showStatusToast('error', 'OBS — Connexion échouée', event.message ?? 'Impossible de joindre le serveur distant.');
+    showStatusToast('error', 'Connexion échouée', event.message ?? 'Impossible de joindre le serveur distant.');
   }
 });
 
