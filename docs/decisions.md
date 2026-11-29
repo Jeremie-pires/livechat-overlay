@@ -30,3 +30,5 @@ Older entries moved out of `AI_STATE.md` to keep it short. Append only.
 - 2026-11-28 The prod compose keeps `build: .` next to the GHCR `image:`, so a failed pull never stops the bot.
 - 2026-11-28 yt-dlp enables Deno then Node for the JS challenge solver — Deno is recommended upstream; Node keeps local runs working.
 - 2026-11-29 The desktop log file uses a small in-house logger (`desktop-client/src/logger.ts`) instead of `electron-log` — no new dependency for an append-and-rotate file.
+- 2026-11-29 Agent skills, slash commands and `skills-lock.json` stay local (gitignored), not versioned with the project.
+- 2026-11-29 The SonarCloud issue on the unpinned yt-dlp install is accepted, not fixed by pinning — yt-dlp must track upstream fixes through the weekly rebuild.

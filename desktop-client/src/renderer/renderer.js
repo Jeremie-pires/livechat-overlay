@@ -730,7 +730,7 @@ window.livechat.onObsUrlChanged(url => setObsUrl(url));
 
 let serverStatusInitialized = false;
 
-window.livechat.onServerStatus(({ botOnline, maintenance }) => {
+function receiveServerStatus({ botOnline, maintenance }) {
   const wasOnline = serverState.botOnline;
   serverState.botOnline = botOnline;
   serverState.maintenance = maintenance;
@@ -740,7 +740,9 @@ window.livechat.onServerStatus(({ botOnline, maintenance }) => {
     showStatusToast('success', 'Bot Discord en ligne', 'Le bot est de nouveau disponible.');
   }
   serverStatusInitialized = true;
-});
+}
+
+window.livechat.onServerStatus(receiveServerStatus);
 
 window.livechat.onMaintenance(({ maintenance }) => {
   serverState.maintenance = maintenance;
@@ -794,7 +796,10 @@ setupPresenceListeners();
 applyServerState();
 
 refreshUi().then(async () => {
-  renderStatus({ type: 'idle', message: 'Prêt' });
+  // The overlay may have connected before this window loaded: its events were missed, so pull the current state.
+  const { status, server } = await window.livechat.getState();
+  renderStatus(status);
+  if (server) receiveServerStatus(server);
   if (state.settings?.backendUrl) {
     switchTab('settings');
   } else {

@@ -59,6 +59,8 @@ let overlayRetryAttempt = 0;
 let overlayRetryTimer: ReturnType<typeof setTimeout> | null = null;
 // Set by auth:error; did-finish-load must not turn the status back to "connected" until the token changes.
 let tokenRejected = false;
+// Last server:status relayed by the overlay page, replayed to the control window when it loads late.
+let lastServerStatus: { botOnline: boolean; maintenance: boolean } | null = null;
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -257,6 +259,7 @@ function createControlWindow() {
   });
 
   controlWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  controlWindow.webContents.once('did-finish-load', () => log.info('control window ready'));
 
   controlWindow.once('ready-to-show', () => {
     if (!settings.startMinimized) {
@@ -389,6 +392,7 @@ function createOverlayWindow() {
 
   overlayWindow.on('closed', () => {
     overlayWindow = null;
+    lastServerStatus = null;
   });
 
   applyOverlayPlacement();
@@ -448,6 +452,12 @@ function registerIpc() {
   ipcMain.handle('app:get-settings', async () => settings);
 
   ipcMain.handle('app:get-version', () => app.getVersion());
+
+  // Events sent before the control window finished loading are lost, so it pulls the current state once ready.
+  ipcMain.handle('app:get-state', () => ({
+    status: { type: statusType, message: statusMessage },
+    server: lastServerStatus,
+  }));
 
   ipcMain.handle('app:get-displays', async () => getDisplayList());
 
@@ -612,12 +622,17 @@ function registerIpc() {
   ipcMain.on('server:status', (_event, data: unknown) => {
     const obj = data as Record<string, unknown>;
     if (typeof obj?.botOnline !== 'boolean' || typeof obj?.maintenance !== 'boolean') return;
+    if (lastServerStatus?.botOnline !== obj.botOnline || lastServerStatus?.maintenance !== obj.maintenance) {
+      log.info(`overlay server:status botOnline=${String(obj.botOnline)} maintenance=${String(obj.maintenance)}`);
+    }
+    lastServerStatus = { botOnline: obj.botOnline, maintenance: obj.maintenance };
     controlWindow?.webContents.send('server:status', data);
   });
 
   ipcMain.on('server:maintenance', (_event, data: unknown) => {
     const obj = data as Record<string, unknown>;
     if (typeof obj?.maintenance !== 'boolean') return;
+    if (lastServerStatus) lastServerStatus = { ...lastServerStatus, maintenance: obj.maintenance };
     controlWindow?.webContents.send('server:maintenance', data);
   });
 
@@ -694,6 +709,8 @@ function setupAutoUpdater() {
 
   autoUpdater.channel = 'latest';
   autoUpdater.allowPrerelease = false;
+  // Setting channel turns allowDowngrade on: an rc build would otherwise install the older stable.
+  autoUpdater.allowDowngrade = false;
   
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
