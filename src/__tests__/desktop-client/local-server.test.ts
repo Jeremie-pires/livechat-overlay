@@ -58,7 +58,7 @@ async function startFakeBackend(): Promise<FakeBackend> {
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.writeHead(200);
-    res.end(req.url?.startsWith('/client/page') ? FULL_PAGE : 'backend page');
+    res.end(new URL(req.url ?? '/', 'http://x').pathname === '/client' ? FULL_PAGE : 'backend page');
   });
   const io = new SocketIOServer(http);
   const joins: unknown[] = [];
@@ -239,16 +239,21 @@ describe('desktop local server', () => {
     await startRelay();
     const page = await fetch(`${getLocalServerOrigin()}/client?guildId=${GUILD_ID}`);
     expect(page.status).toBe(200);
-    expect(await page.text()).toBe('backend page');
-    expect(backend.requests).toContain(`/client?guildId=${GUILD_ID}`);
+    expect(await page.text()).toContain('<body>media</body>');
+    // The page comes from a fixed backend URL: nothing from the request is forwarded.
+    expect(backend.requests).toEqual(['/client']);
+
+    const asset = await fetch(`${getLocalServerOrigin()}/client/img/logo.svg?v=2`);
+    expect(await asset.text()).toBe('backend page');
+    expect(backend.requests).toContain('/client/img/logo.svg?v=2');
 
     const other = await fetch(`${getLocalServerOrigin()}/api/stats`);
     expect(other.status).toBe(404);
   });
 
-  it('adds the appearance style and its live updater to HTML pages only', async () => {
+  it('adds the appearance style and its live updater to the overlay page only', async () => {
     await startRelay({ appearance: { ...DEFAULT_APPEARANCE, mediaOpacity: 50 } });
-    const html = await (await fetch(`${getLocalServerOrigin()}/client/page`)).text();
+    const html = await (await fetch(`${getLocalServerOrigin()}/client?guildId=${GUILD_ID}`)).text();
     expect(html).toContain('<style id="livechat-appearance">#message-block { opacity: 0.5 !important; }</style>');
     expect(html).toContain("on('set-appearance'");
     expect(html.indexOf('livechat-appearance')).toBeLessThan(html.indexOf('</head>'));
@@ -269,7 +274,7 @@ describe('desktop local server', () => {
     expect(await update).toBe('#message-text { color: #ff0000 !important; }');
 
     // A page loaded after the change starts with it.
-    const html = await (await fetch(`${getLocalServerOrigin()}/client/page`)).text();
+    const html = await (await fetch(`${getLocalServerOrigin()}/client?guildId=${GUILD_ID}`)).text();
     expect(html).toContain('<style id="livechat-appearance">#message-text { color: #ff0000 !important; }</style>');
   });
 

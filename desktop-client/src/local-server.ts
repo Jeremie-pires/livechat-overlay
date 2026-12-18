@@ -47,9 +47,31 @@ function isPortAvailable(port: number): Promise<boolean> {
   });
 }
 
+const CLIENT_PAGE_PATHS = new Set(['/client', '/client/']);
+
+function writeUpstreamHead(res: ServerResponse, upstream: Response): string | null {
+  const ct = upstream.headers.get('content-type');
+  if (ct) res.setHeader('Content-Type', ct);
+  res.writeHead(upstream.status);
+  return ct;
+}
+
+// The page reads guildId and volume from its own URL, so the backend needs nothing from the request:
+// fetching a fixed URL keeps request data out of the HTML this server rewrites.
+async function serveClientPage(res: ServerResponse, remoteBase: string): Promise<void> {
+  const upstream = await fetch(`${remoteBase}/client`);
+  const ct = writeUpstreamHead(res, upstream);
+  const html = await upstream.text();
+  res.end(upstream.ok && ct?.startsWith('text/html') ? injectAppearance(html) : html);
+}
+
 async function proxyAsset(req: IncomingMessage, res: ServerResponse, remoteBase: string): Promise<void> {
   try {
     const reqUrl = new URL(req.url ?? '/', 'http://localhost');
+    if (CLIENT_PAGE_PATHS.has(reqUrl.pathname)) {
+      await serveClientPage(res, remoteBase);
+      return;
+    }
     if (!reqUrl.pathname.startsWith('/client')) {
       res.writeHead(404);
       res.end();
@@ -59,13 +81,7 @@ async function proxyAsset(req: IncomingMessage, res: ServerResponse, remoteBase:
     targetUrl.pathname = reqUrl.pathname;
     targetUrl.search = reqUrl.search;
     const upstream = await fetch(targetUrl);
-    const ct = upstream.headers.get('content-type');
-    if (ct) res.setHeader('Content-Type', ct);
-    res.writeHead(upstream.status);
-    if (upstream.ok && ct?.startsWith('text/html')) {
-      res.end(injectAppearance(await upstream.text()));
-      return;
-    }
+    writeUpstreamHead(res, upstream);
     const buf = await upstream.arrayBuffer();
     res.end(Buffer.from(buf));
   } catch {
