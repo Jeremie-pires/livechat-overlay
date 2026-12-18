@@ -1,3 +1,5 @@
+import { DEFAULT_APPEARANCE, normalizeAppearance, type OverlayAppearance } from './appearance';
+
 export type AppSettings = {
   backendUrl: string;
   guildId: string;
@@ -11,6 +13,7 @@ export type AppSettings = {
   startMinimized: boolean;
   clientToken: string;
   localServerPort: number;
+  appearance: OverlayAppearance;
 };
 
 export type PresenceEntry = {
@@ -35,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   startMinimized: false,
   clientToken: '',
   localServerPort: 3001,
+  appearance: DEFAULT_APPEARANCE,
 };
 
 export const OVERLAY_POSITION_ALLOWLIST: readonly string[] = [
@@ -125,5 +129,6 @@ export function normalizeSettings(candidate: Partial<AppSettings> | undefined): 
     localServerPort: Number.isFinite(candidate?.localServerPort as number)
       ? Math.max(1024, Math.min(65535, Math.round(Number(candidate?.localServerPort))))
       : DEFAULT_SETTINGS.localServerPort,
+    appearance: normalizeAppearance(candidate?.appearance),
   };
 }

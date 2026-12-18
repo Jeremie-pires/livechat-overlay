@@ -499,7 +499,8 @@ input, select { font-family: inherit; outline: none; }
   color: var(--muted);
 }
 
-.volume-row input[type="range"] {
+.volume-row input[type="range"],
+.range-field input[type="range"] {
   flex: 1;
   height: 4px;
   appearance: none;
@@ -508,7 +509,8 @@ input, select { font-family: inherit; outline: none; }
   cursor: pointer;
 }
 
-.volume-row input[type="range"]::-webkit-slider-thumb {
+.volume-row input[type="range"]::-webkit-slider-thumb,
+.range-field input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   width: 14px;
   height: 14px;
@@ -518,6 +520,42 @@ input, select { font-family: inherit; outline: none; }
 }
 
 .volume-row strong { font-size: 12px; white-space: nowrap; }
+
+/* Text appearance tab */
+.text-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 2px solid var(--border);
+  background: repeating-conic-gradient(#2a2a2a 0% 25%, #1c1c1c 0% 50%) 0 0 / 20px 20px;
+  overflow: hidden;
+}
+
+#textPreview {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.range-field { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+
+.range-field strong { font-size: 12px; color: var(--muted); min-width: 44px; text-align: right; }
+
+.range-field input[type="color"] {
+  width: 56px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--deep);
+  cursor: pointer;
+}
 
 /* Format buttons */
 .format-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
