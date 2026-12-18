@@ -198,7 +198,9 @@ describe('desktop local server', () => {
   it('marks the bot offline on pages when the backend connection drops', async () => {
     await startRelay();
     backend.io.emit('server:status', { botOnline: true, maintenance: true });
-    const page = await connectPage();
+    // Listen before connecting: the replayed status can arrive in the same chunk as the connect packet.
+    const page = ioClient(getLocalServerOrigin(), { transports: ['websocket'], forceNew: true });
+    pageSockets.push(page);
     await nextEvent(page, 'server:status');
 
     const offline = nextEvent(page, 'server:status');
