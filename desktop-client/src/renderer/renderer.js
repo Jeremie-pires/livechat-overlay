@@ -20,6 +20,8 @@ const elements = {
   sizeValue:        document.getElementById('sizeValue'),
   volume:           document.getElementById('volume'),
   volumeValue:      document.getElementById('volumeValue'),
+  mediaOpacity:     document.getElementById('mediaOpacity'),
+  mediaOpacityValue: document.getElementById('mediaOpacityValue'),
   testLandscapeBtn: document.getElementById('testLandscapeBtn'),
   testSquareBtn:    document.getElementById('testSquareBtn'),
   testPortraitBtn:  document.getElementById('testPortraitBtn'),
@@ -30,6 +32,10 @@ const elements = {
   statusSummary:    document.getElementById('statusSummary'),
   windowSummary:    document.getElementById('windowSummary'),
   screenSummary:    document.getElementById('screenSummary'),
+
+  // Text tab
+  textPreview:        document.getElementById('textPreview'),
+  resetAppearanceBtn: document.getElementById('resetAppearanceBtn'),
 
   // Server config tab
   backendUrl:       document.getElementById('backendUrl'),
@@ -108,7 +114,7 @@ function showStatusToast(type, title, body) {
 // ── Navigation ────────────────────────────────────────────────────────────────
 
 function switchTab(name) {
-  const tabIds = { status: 'tabStatus', settings: 'tabSettings', server: 'tabServer', users: 'tabUsers' };
+  const tabIds = { status: 'tabStatus', settings: 'tabSettings', text: 'tabText', server: 'tabServer', users: 'tabUsers' };
   for (const [key, id] of Object.entries(tabIds)) {
     const panel = document.getElementById(id);
     if (panel) panel.classList.toggle('hidden', key !== name);
@@ -207,6 +213,80 @@ function populateDisplays(displays) {
     elements.screenId.appendChild(option);
   }
   renderScreenSummary();
+}
+
+// ── Media appearance ───────────────────────────────────────────────────────────
+
+// One entry per appearance setting: its input, and how its value reads next to it.
+const APPEARANCE_FIELDS = {
+  mediaOpacity: { label: 'mediaOpacityValue', format: (v) => `${v}%` },
+  textSize: { label: 'textSizeValue', format: (v) => `${v}%` },
+  textOpacity: { label: 'textOpacityValue', format: (v) => `${v}%` },
+  textColor: {},
+  textOutlineWidth: { label: 'textOutlineWidthValue', format: (v) => (Number(v) === 0 ? 'Aucun' : `${v}px`) },
+  textOutlineColor: {},
+};
+
+const DEFAULT_APPEARANCE = {
+  mediaOpacity: 100,
+  textSize: 100,
+  textOpacity: 100,
+  textColor: '#ffffff',
+  textOutlineWidth: 0,
+  textOutlineColor: '#000000',
+};
+
+function appearanceInput(key) {
+  return document.getElementById(key);
+}
+
+function readAppearanceValue(key) {
+  const input = appearanceInput(key);
+  return input.type === 'color' ? input.value : Number(input.value);
+}
+
+// Same ring of shadows as the overlay page, so the preview matches what shows on screen.
+function outlineShadow(width, color) {
+  const steps = 16;
+  return Array.from({ length: steps }, (_, i) => {
+    const angle = (2 * Math.PI * i) / steps;
+    return `${(Math.cos(angle) * width).toFixed(2)}px ${(Math.sin(angle) * width).toFixed(2)}px 0 ${color}`;
+  }).join(', ');
+}
+
+function renderAppearance() {
+  for (const [key, field] of Object.entries(APPEARANCE_FIELDS)) {
+    if (field.label) document.getElementById(field.label).textContent = field.format(appearanceInput(key).value);
+  }
+  const preview = elements.textPreview;
+  const outline = readAppearanceValue('textOutlineWidth');
+  preview.style.fontSize = `${(26 * readAppearanceValue('textSize')) / 100}px`;
+  preview.style.opacity = String(readAppearanceValue('textOpacity') / 100);
+  preview.style.color = readAppearanceValue('textColor');
+  const softShadow = '0 2px 18px rgba(0, 0, 0, 0.5)';
+  preview.style.textShadow =
+    outline > 0 ? `${outlineShadow(outline, readAppearanceValue('textOutlineColor'))}, ${softShadow}` : softShadow;
+}
+
+function syncAppearanceToElements(appearance) {
+  for (const key of Object.keys(APPEARANCE_FIELDS)) {
+    appearanceInput(key).value = String(appearance?.[key] ?? DEFAULT_APPEARANCE[key]);
+  }
+  renderAppearance();
+}
+
+async function saveAppearance(changes) {
+  const appearance = await window.livechat.setAppearance(changes);
+  syncAppearanceToElements(appearance);
+}
+
+function bindAppearanceEvents() {
+  for (const key of Object.keys(APPEARANCE_FIELDS)) {
+    const input = appearanceInput(key);
+    input.addEventListener('input', renderAppearance);
+    input.addEventListener('change', () => saveAppearance({ [key]: readAppearanceValue(key) }));
+  }
+  elements.resetAppearanceBtn.addEventListener('click', () => saveAppearance(DEFAULT_APPEARANCE));
 }
 
 // ── Form helpers ───────────────────────────────────────────────────────────────
@@ -342,6 +422,7 @@ async function refreshUi() {
   renderVolume(settings.volume);
   renderSize(settings.overlaySize);
   renderScreenSummary();
+  syncAppearanceToElements(settings.appearance);
 }
 
 // ── Changelog ─────────────────────────────────────────────────────────────────
@@ -776,11 +857,13 @@ window.livechat.onSettingsChanged(settings => {
   renderVolume(settings.volume);
   renderSize(settings.overlaySize);
   renderScreenSummary();
+  syncAppearanceToElements(settings.appearance);
 });
 
 // ── Bootstrap ──────────────────────────────────────────────────────────────────
 
 bindEvents();
+bindAppearanceEvents();
 setupPresenceListeners();
 applyServerState();
 

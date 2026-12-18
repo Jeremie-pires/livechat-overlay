@@ -1,30 +1,28 @@
 # Project state
-_Updated: 2026-11-29_
+_Updated: 2026-12-18_
 
 ## Done
-- Desktop `1.3.4`: the control window pulls the overlay and server status with `app:get-state` after loading, `main.log` records `control window ready` and overlay `server:status` changes; rc builds no longer downgrade. Release CI publishes the tag annotation as notes.
-- Desktop `1.3.5`, stable on 2026-11-29 after `1.3.5-rc.2` was tested by the affected user: one user's overlay page loaded but its own WebSocket never received anything (no media, red status dot), while the app's Node socket worked. The overlay window now loads `/client` from the local OBS server, which holds the only backend connection, relays presence events and answers `sync-time` in backend time. Overlay page console errors go to `main.log`.
-- Desktop `1.3.6`: disabling the overlay no longer hangs. Chromium keeps preconnected sockets to the local server that never send a request, so `stopLocalServer` now calls `closeAllConnections()` after `close()`.
-- `client.html`: the browser autoplay button only shows after `play()` fails with `NotAllowedError`. It is merged but not yet deployed.
+- Desktop `1.3.5`: the overlay window loads `/client` from the local OBS server, which holds the only backend connection, relays presence events and answers `sync-time` in backend time. Overlay page console errors go to `main.log`.
+- Desktop `1.3.6`: disabling the overlay no longer hangs (`stopLocalServer` calls `closeAllConnections()` after `close()`). Confirmed working in the packaged app.
+- `client.html`: the browser autoplay button only shows after `play()` fails with `NotAllowedError`. Deployed and confirmed working.
+- Desktop media appearance (branch `feat/overlay-appearance`, not released): a media opacity slider and a "Texte du média" tab (caption size, opacity, color, outline). Stored in `settings.appearance`, applied by the local server to the overlay and OBS alike. No backend change.
+- Unit tests for the desktop client: `local-server.test.ts` runs the relay against a fake Socket.IO backend; `main-ipc.test.ts` loads `main.ts` with Electron mocked and drives its IPC handlers.
 
 ## Current state
-Desktop `v1.3.6` is the stable release on `main`. The backend in prod still runs the 1.3.3 code; the only backend change since then is the autoplay button. Older desktop versions still load the remote `/client` page, so `client.html` keeps its `livechatOverlay` bridge calls. Locally, 545 tests pass and lint, type-check and jscpd are clean.
+Desktop `v1.3.6` is the stable release on `main` and the backend in prod is up to date. Every user has a clean, working version: the priority is to break nothing, through small and safe changes only. Older desktop versions still load the remote `/client` page, so `client.html` keeps its `livechatOverlay` bridge calls. 598 tests pass, type-check and jscpd are clean; `local-server.ts` has 4 pre-existing prettier errors.
 
 ## Next steps
-1. Deploy the backend for the autoplay button change.
-2. Watch `1.3.6`: ask users with issues for `main.log` and the time of the problem, and cross-check with server logs.
-3. Decide the migration step for one client token per guild (see Open issues).
+1. Test `feat/overlay-appearance` for real (overlay window and OBS source side by side), merge its PR, then tag `v1.3.7-rc.1` (ask for the release notes first) and promote to stable once validated.
+2. Fix the dashboard latency figures in `/api/stats` and the dashboard only, without touching the worker: average every figure over the same recent samples, leave out steps that did not happen, rename "Ingestion", drop "Emit", show the display delay with the 1.2 s lead. Waiting for approval.
+3. Watch `1.3.6`: ask users with issues for `main.log` and the time of the problem, and cross-check with server logs.
 
 ## Open issues
-- One client token per user across all guilds (`discordUserId @unique`): `/client` on a second guild invalidates the first. The fix needs a schema change that the startup `prisma db push` refuses without `--accept-data-loss`; same for dropping `Queue.busyRequeueMs`.
-- Users with tokens older than the 2026-10-30 reset must run `/client` again.
-- Clients do not retry a join rejected with `server_error` or `rate_limited`.
-- ffprobe follows HTTP redirects to unchecked hosts (blind, duration only).
-- Why the affected user's Chromium WebSocket failed silently is unknown; the local relay avoids it. The browser and OBS `/client` pages still connect directly. The polling fallback needs a test through Cloudflare. Tailwind still loads from its CDN.
-- `local-server.ts` and the IPC wiring in `main.ts` have no unit tests.
-- `cobalt-dev` is not running on dev. `busyUntil` symptom undocumented. `/stop` has no permission check. Electron v33 is end of life.
+- Dashboard latency: the headline average is all-time while the sparkline average covers the last 50 messages; sub-averages count messages where the step did not happen as 0 ms; "ingestion" also includes the `deferReply` round trip and the Discord clock offset; "emit" only times the synchronous `emit()` call; the total leaves out the 1.2 s display lead time.
+- `commandHandlers.test.ts` "defers reply before any async work" timed out once in a full run, then passed.
+- The browser and OBS `/client` pages still connect directly to the backend; the polling fallback needs a test through Cloudflare.
+- `cobalt-dev` is not running on dev.
 - The server still accepts SSH password login; it should switch to key-only.
 
 ## Decisions
 Older entries: `docs/decisions.md`.
-- 2026-11-29 The desktop overlay loads `/client` through the local server instead of the backend — one Node connection per app works on networks where the overlay page's own WebSocket fails, and the OBS path already proved it.
+- 2026-12-18 Media appearance is applied by the desktop local server (CSS injected into the proxied page, live updates over its own socket), not by `client.html`: no backend deploy, and the overlay and OBS share one path. The outline uses a ring of `text-shadow`, which older OBS Chromium renders, not `-webkit-text-stroke`.
