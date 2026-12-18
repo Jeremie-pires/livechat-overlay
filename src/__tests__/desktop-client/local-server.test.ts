@@ -32,6 +32,8 @@ type FakeBackend = {
   url: string;
   io: SocketIOServer;
   joins: unknown[];
+  // Paths the backend was asked for: the page body never echoes them back.
+  requests: string[];
   sockets: ServerSocket[];
   close: () => Promise<void>;
 };
@@ -45,7 +47,9 @@ async function freePort(): Promise<number> {
 }
 
 async function startFakeBackend(): Promise<FakeBackend> {
+  const requests: string[] = [];
   const http: HttpServer = createServer((req, res) => {
+    requests.push(req.url ?? '');
     if (req.url?.endsWith('.js')) {
       res.setHeader('Content-Type', 'application/javascript');
       res.writeHead(200);
@@ -54,7 +58,7 @@ async function startFakeBackend(): Promise<FakeBackend> {
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.writeHead(200);
-    res.end(req.url?.startsWith('/client/page') ? FULL_PAGE : `backend page ${req.url}`);
+    res.end(req.url?.startsWith('/client/page') ? FULL_PAGE : 'backend page');
   });
   const io = new SocketIOServer(http);
   const joins: unknown[] = [];
@@ -76,6 +80,7 @@ async function startFakeBackend(): Promise<FakeBackend> {
     url: `http://127.0.0.1:${port}`,
     io,
     joins,
+    requests,
     sockets,
     close: () => new Promise<void>((resolve) => io.close(() => resolve())),
   };
@@ -232,7 +237,8 @@ describe('desktop local server', () => {
     await startRelay();
     const page = await fetch(`${getLocalServerOrigin()}/client?guildId=${GUILD_ID}`);
     expect(page.status).toBe(200);
-    expect(await page.text()).toBe(`backend page /client?guildId=${GUILD_ID}`);
+    expect(await page.text()).toBe('backend page');
+    expect(backend.requests).toContain(`/client?guildId=${GUILD_ID}`);
 
     const other = await fetch(`${getLocalServerOrigin()}/api/stats`);
     expect(other.status).toBe(404);

@@ -29,6 +29,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The desktop client tests import its own dependencies (socket.io-client, electron mocks).
+      - name: Install desktop client dependencies
+        working-directory: desktop-client
+        run: pnpm install --frozen-lockfile
+
       - name: Generate Prisma client
         run: pnpm run generate
 
