@@ -36,6 +36,8 @@ class FakeWindow {
   readonly restore = vi.fn();
   readonly isMinimized = vi.fn(() => false);
   readonly isVisible = vi.fn(() => true);
+  readonly isFocused = vi.fn(() => false);
+  readonly flashFrame = vi.fn();
   readonly setBounds = vi.fn();
   readonly setIgnoreMouseEvents = vi.fn();
   readonly setAlwaysOnTop = vi.fn();
@@ -57,6 +59,8 @@ const mocks = vi.hoisted(() => ({
   stopLocalServer: vi.fn(),
   setLocalServerVolume: vi.fn(),
   setLocalServerAppearance: vi.fn(),
+  isPackaged: false,
+  updaterListeners: new Map<string, Listener>(),
 }));
 
 // main.ts resolves electron from the desktop client's own node_modules.
@@ -69,7 +73,9 @@ vi.mock('../../../desktop-client/node_modules/electron', () => {
   };
   return {
     app: {
-      isPackaged: false,
+      get isPackaged() {
+        return mocks.isPackaged;
+      },
       getPath: (name: string) => path.join(mocks.userData, name),
       getVersion: () => '1.3.6',
       setLoginItemSettings: vi.fn(),
@@ -105,7 +111,10 @@ vi.mock('../../../desktop-client/node_modules/electron', () => {
 });
 
 vi.mock('../../../desktop-client/node_modules/electron-updater', () => ({
-  autoUpdater: { on: vi.fn(), checkForUpdates: vi.fn() },
+  autoUpdater: {
+    on: (event: string, fn: Listener) => mocks.updaterListeners.set(event, fn),
+    checkForUpdates: vi.fn().mockResolvedValue(null),
+  },
 }));
 
 vi.mock('../../../desktop-client/src/logger', () => ({
@@ -197,6 +206,8 @@ describe('desktop main process IPC', () => {
     mocks.startLocalServer.mockReset().mockResolvedValue(undefined);
     mocks.stopLocalServer.mockReset().mockResolvedValue(undefined);
     mocks.setLocalServerVolume.mockReset();
+    mocks.isPackaged = false;
+    mocks.updaterListeners.clear();
     processListenersBefore = new Map(processEvents.map((e) => [e, process.listeners(e) as Listener[]]));
   });
 
@@ -387,6 +398,31 @@ describe('desktop main process IPC', () => {
       expect(sentTo('presence:update')).toEqual([[entry]]);
       expect(sentTo('presence:userJoined')).toEqual([entry]);
       expect(sentTo('presence:userLeft')).toEqual([{ id: 'u1' }]);
+    });
+  });
+
+  describe('auto-update', () => {
+    async function downloadUpdate(): Promise<FakeWindow> {
+      mocks.isPackaged = true;
+      await loadMain({ ...baseSettings, startMinimized: true });
+      const win = controlWindow();
+      win.show.mockClear();
+      mocks.updaterListeners.get('update-downloaded')!({ version: '1.3.8', releaseNotes: 'Notes' });
+      return win;
+    }
+
+    it('brings the hidden window to the front with the update modal', async () => {
+      const win = await downloadUpdate();
+      expect(sentTo('update:downloaded')).toEqual([{ version: '1.3.8', releaseNotes: 'Notes' }]);
+      expect(win.show).toHaveBeenCalled();
+      expect(win.focus).toHaveBeenCalled();
+    });
+
+    it('flashes the taskbar button until the window gets focus', async () => {
+      const win = await downloadUpdate();
+      expect(win.flashFrame).toHaveBeenLastCalledWith(true);
+      win.listeners.get('focus')!();
+      expect(win.flashFrame).toHaveBeenLastCalledWith(false);
     });
   });
 

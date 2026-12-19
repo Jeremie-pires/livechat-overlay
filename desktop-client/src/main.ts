@@ -222,6 +222,17 @@ function showControlWindow() {
   controlWindow.focus();
 }
 
+// The app often starts hidden in the tray, where nobody sees the update modal: bring the window up.
+function revealForUpdate() {
+  if (!controlWindow) return;
+  showControlWindow();
+  // Windows may refuse focus to a background app: flash its taskbar button until the user looks.
+  if (!controlWindow.isFocused()) {
+    controlWindow.flashFrame(true);
+    controlWindow.once('focus', () => controlWindow?.flashFrame(false));
+  }
+}
+
 function createTray() {
   let icon: Electron.NativeImage;
   try {
@@ -739,6 +750,7 @@ function setupAutoUpdater() {
     log.info(`update downloaded: v${info.version}`);
     const releaseNotes = normalizeReleaseNotes(info.releaseNotes as string | ReleaseNote[] | null);
     controlWindow?.webContents.send('update:downloaded', { version: info.version, releaseNotes });
+    revealForUpdate();
   });
 
   autoUpdater.on('error', (err) => {
