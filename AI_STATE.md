@@ -12,7 +12,7 @@ _Updated: 2026-12-19_
 Desktop `v1.3.6` is the stable release on `main` and the backend in prod is up to date. The priority is to break nothing, through small and safe changes only. Older desktop versions still load the remote `/client` page, so `client.html` keeps its bridge calls. 600 tests pass, type-check and jscpd are clean; `local-server.ts` and `main.ts` have pre-existing lint errors.
 
 ## Next steps
-1. `v1.3.7-rc.1` (media appearance) is published as a pre-release. The update prompt is added and the version bumped to `1.3.7-rc.2`: push and tag it, test, retarget PR #97 to `develop` and merge it, open the `develop` to `main` PR, then tag stable `v1.3.7` from `main`. Installing rc.2 and then publishing stable `1.3.7` exercises the update prompt for real.
+1. PR #97 is merged into `develop` and the version is set to `1.3.7`. Merge the `develop` to `main` PR #98 once its checks pass, then tag stable `v1.3.7` from `main`. A running rc.2 should come to the front when it downloads the stable: that confirms the update prompt.
 2. Fix the dashboard latency figures in `/api/stats` and the dashboard only, without touching the worker. Waiting for approval.
 3. Watch `1.3.6`: ask users with issues for `main.log` and the time of the problem, and cross-check with server logs.
 
