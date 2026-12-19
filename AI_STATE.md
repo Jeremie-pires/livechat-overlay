@@ -4,7 +4,7 @@ _Updated: 2026-12-19_
 ## Done
 - Desktop `1.3.5` and `1.3.6`: the overlay window loads `/client` from the local OBS server, which holds the only backend connection; disabling the overlay no longer hangs. Confirmed working in the packaged app.
 - Desktop media appearance (PR #97, branch `feat/overlay-appearance`, not released): a media opacity slider and a "Texte du média" tab (caption size, opacity, color, outline). Stored in `settings.appearance`, applied by the local server to the overlay and OBS alike. No backend change.
-- Desktop update prompt (PR #97, not released): when an update finishes downloading, the control window is shown and focused, and its taskbar button flashes until it gets focus, so users who start the app in the tray see the update modal. Only takes effect from the version after the one that ships it.
+- Desktop update prompt (PR #97, not released): when an update finishes downloading, the control window is shown and focused, and its taskbar button flashes until it gets focus, so users who start the app in the tray see the update modal. Only takes effect from the version after the one that ships it. The in-app changelog lists stable releases only.
 - PR #97 CI: the desktop client dependencies are installed for its tests, and the pnpm overrides were raised (cross-spawn, engine.io, minimatch, vite, ws) to clear the Trivy findings. Tests and Docker pass.
 - Desktop client unit tests: `local-server.test.ts` (relay against a fake backend) and `main-ipc.test.ts` (IPC handlers with Electron mocked).
 

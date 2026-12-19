@@ -435,9 +435,10 @@ async function loadChangelog() {
   if (!list) return;
 
   try {
-    const res = await fetch('https://api.github.com/repos/Jeremie-pires/livechat-overlay/releases');
+    const res = await fetch('https://api.github.com/repos/Jeremie-pires/livechat-overlay/releases?per_page=100');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const releases = await res.json();
+    // Release candidates are for testers only: list stable versions.
+    const releases = (await res.json()).filter((r) => !r.prerelease && !r.draft);
     changelogLoaded = true;
 
     if (!releases.length) {
