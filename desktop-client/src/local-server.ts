@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as socketIoClient, type Socket as ClientSocket } from 'socket.io-client';
+import { buildAppearanceCss, type OverlayAppearance } from './appearance';
 import { log } from './logger';
 import { assertHttpUrl, isTokenRejection, type AppSettings } from './utils';
 
@@ -11,6 +12,31 @@ let activePort = 3001;
 let activeEnv = 'production';
 let activeGuildId = '';
 let activeVolume = 100;
+let activeAppearanceCss = '';
+
+const APPEARANCE_STYLE_ID = 'livechat-appearance';
+
+// The overlay window and OBS both load the backend page through this server: the same style
+// reaches both, and a second socket to this server swaps it live, like set-volume.
+// Waits for DOMContentLoaded: the page may load its socket.io client after <head>, even deferred.
+function appearanceSnippet(): string {
+  return (
+    `<style id="${APPEARANCE_STYLE_ID}">${activeAppearanceCss}</style>` +
+    `<script>document.addEventListener('DOMContentLoaded', function () {` +
+    `if (typeof io !== 'function') return;` +
+    `io({ transports: ['websocket'] }).on('set-appearance', function (css) {` +
+    `var el = document.getElementById('${APPEARANCE_STYLE_ID}');` +
+    `if (el && typeof css === 'string') el.textContent = css;` +
+    `});` +
+    `});</script>`
+  );
+}
+
+export function injectAppearance(html: string): string {
+  const headEnd = html.indexOf('</head>');
+  if (headEnd === -1) return html;
+  return html.slice(0, headEnd) + appearanceSnippet() + html.slice(headEnd);
+}
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -21,9 +47,31 @@ function isPortAvailable(port: number): Promise<boolean> {
   });
 }
 
+const CLIENT_PAGE_PATHS = new Set(['/client', '/client/']);
+
+function writeUpstreamHead(res: ServerResponse, upstream: Response): string | null {
+  const ct = upstream.headers.get('content-type');
+  if (ct) res.setHeader('Content-Type', ct);
+  res.writeHead(upstream.status);
+  return ct;
+}
+
+// The page reads guildId and volume from its own URL, so the backend needs nothing from the request:
+// fetching a fixed URL keeps request data out of the HTML this server rewrites.
+async function serveClientPage(res: ServerResponse, remoteBase: string): Promise<void> {
+  const upstream = await fetch(`${remoteBase}/client`);
+  const ct = writeUpstreamHead(res, upstream);
+  const html = await upstream.text();
+  res.end(upstream.ok && ct?.startsWith('text/html') ? injectAppearance(html) : html);
+}
+
 async function proxyAsset(req: IncomingMessage, res: ServerResponse, remoteBase: string): Promise<void> {
   try {
     const reqUrl = new URL(req.url ?? '/', 'http://localhost');
+    if (CLIENT_PAGE_PATHS.has(reqUrl.pathname)) {
+      await serveClientPage(res, remoteBase);
+      return;
+    }
     if (!reqUrl.pathname.startsWith('/client')) {
       res.writeHead(404);
       res.end();
@@ -33,9 +81,7 @@ async function proxyAsset(req: IncomingMessage, res: ServerResponse, remoteBase:
     targetUrl.pathname = reqUrl.pathname;
     targetUrl.search = reqUrl.search;
     const upstream = await fetch(targetUrl);
-    const ct = upstream.headers.get('content-type');
-    if (ct) res.setHeader('Content-Type', ct);
-    res.writeHead(upstream.status);
+    writeUpstreamHead(res, upstream);
     const buf = await upstream.arrayBuffer();
     res.end(Buffer.from(buf));
   } catch {
@@ -58,6 +104,11 @@ export function setLocalServerVolume(volume: number): void {
   if (localIo) {
     localIo.emit('set-volume', activeVolume / 100);
   }
+}
+
+export function setLocalServerAppearance(appearance: OverlayAppearance): void {
+  activeAppearanceCss = buildAppearanceCss(appearance);
+  localIo?.emit('set-appearance', activeAppearanceCss);
 }
 
 function offlineStatus(previous: unknown): { botOnline: false; maintenance: boolean } {
@@ -98,6 +149,7 @@ export async function startLocalServer(
   const remoteBase = assertHttpUrl(settings.backendUrl).href.replace(/\/$/, '');
   activeGuildId = settings.guildId;
   activeVolume = Math.round(Math.max(0, Math.min(100, settings.volume)));
+  activeAppearanceCss = buildAppearanceCss(settings.appearance);
   activeEnv = 'production';
   let lastServerStatus: unknown = null;
   // displayAt is a backend timestamp, so local sync-time answers in backend time once the offset is known.
@@ -135,6 +187,7 @@ export async function startLocalServer(
     socket.emit('server:env', activeEnv);
     if (lastServerStatus !== null) socket.emit('server:status', lastServerStatus);
     socket.emit('set-volume', activeVolume / 100);
+    socket.emit('set-appearance', activeAppearanceCss);
 
     socket.on('join-room', (payload: string | { id: string; token?: string }) => {
       const roomId = typeof payload === 'string' ? payload : payload?.id;
