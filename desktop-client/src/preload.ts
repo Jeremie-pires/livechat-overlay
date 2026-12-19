@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 // Type-only: erased by esbuild, so the sandboxed preload bundle stays free of utils.ts code.
+import type { OverlayAppearance } from './appearance';
 import type { AppSettings, PresenceEntry } from './utils';
 
 type UserJoinedPayload = { id: string; displayName: string; avatarUrl: string | null; connectedAt: number };
@@ -23,6 +24,8 @@ contextBridge.exposeInMainWorld('livechat', {
   connect: () => ipcRenderer.invoke('overlay:connect') as Promise<OverlayStatus>,
   disconnect: () => ipcRenderer.invoke('overlay:disconnect') as Promise<OverlayStatus>,
   setVolume: (volume: number) => ipcRenderer.invoke('overlay:set-volume', volume) as Promise<number>,
+  setAppearance: (changes: Partial<OverlayAppearance>) =>
+    ipcRenderer.invoke('overlay:set-appearance', changes) as Promise<OverlayAppearance>,
   setSize: (size: number) => ipcRenderer.invoke('overlay:set-size', size) as Promise<number>,
   previewSize: (size: number) => ipcRenderer.invoke('overlay:preview-size', size) as Promise<number>,
   refreshPlacement: () => ipcRenderer.invoke('overlay:refresh-placement') as Promise<boolean>,
@@ -98,6 +101,7 @@ declare global {
       connect: () => Promise<OverlayStatus>;
       disconnect: () => Promise<OverlayStatus>;
       setVolume: (volume: number) => Promise<number>;
+      setAppearance: (changes: Partial<OverlayAppearance>) => Promise<OverlayAppearance>;
       setSize: (size: number) => Promise<number>;
       previewSize: (size: number) => Promise<number>;
       refreshPlacement: () => Promise<boolean>;

@@ -33,3 +33,7 @@ Older entries moved out of `AI_STATE.md` to keep it short. Append only.
 - 2026-11-29 Agent skills, slash commands and `skills-lock.json` stay local (gitignored), not versioned with the project.
 - 2026-11-29 The SonarCloud issue on the unpinned yt-dlp install is accepted, not fixed by pinning — yt-dlp must track upstream fixes through the weekly rebuild.
 - 2026-11-29 Desktop `v1.3.3` went stable after the rc was tested against a `develop` backend, with the backend deployed first — the app relies on the new `server:status`.
+- 2026-11-29 The desktop overlay loads `/client` through the local server instead of the backend — one Node connection per app works on networks where the overlay page's own WebSocket fails, and the OBS path already proved it.
+- 2026-12-02 One client token per Discord user across all guilds (`discordUserId @unique`) is intended: a user runs the client for one server at a time, which keeps it simple to manage.
+- 2026-12-02 Left as is, low value or risk for a stable product: `/stop` open to every member, ffprobe following redirects, no retry on a rejected join (restarting the client fixes it), Tailwind from its CDN, Electron 33 (the app only shows our own pages), the unused `Queue.busyRequeueMs` column.
+- 2026-12-18 Media appearance is applied by the desktop local server (CSS injected into the proxied page, live updates over its own socket), not by `client.html`: no backend deploy, and the overlay and OBS share one path. The outline uses a ring of `text-shadow`, which older OBS Chromium renders, not `-webkit-text-stroke`.

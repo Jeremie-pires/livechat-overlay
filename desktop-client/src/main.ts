@@ -30,7 +30,16 @@ import {
   type AppSettings,
   type PresenceEntry,
 } from './utils';
-import { startLocalServer, stopLocalServer, getLocalObsUrl, getLocalServerOrigin, setLocalServerVolume, type RemoteStatusEvent } from './local-server';
+import { normalizeAppearance, type OverlayAppearance } from './appearance';
+import {
+  startLocalServer,
+  stopLocalServer,
+  getLocalObsUrl,
+  getLocalServerOrigin,
+  setLocalServerAppearance,
+  setLocalServerVolume,
+  type RemoteStatusEvent,
+} from './local-server';
 
 type OverlayStatusType = 'idle' | 'loading' | 'connected' | 'error';
 
@@ -211,6 +220,17 @@ function showControlWindow() {
   if (controlWindow.isMinimized()) controlWindow.restore();
   controlWindow.show();
   controlWindow.focus();
+}
+
+// The app often starts hidden in the tray, where nobody sees the update modal: bring the window up.
+function revealForUpdate() {
+  if (!controlWindow) return;
+  showControlWindow();
+  // Windows may refuse focus to a background app: flash its taskbar button until the user looks.
+  if (!controlWindow.isFocused()) {
+    controlWindow.flashFrame(true);
+    controlWindow.once('focus', () => controlWindow?.flashFrame(false));
+  }
 }
 
 function createTray() {
@@ -475,7 +495,8 @@ function registerIpc() {
 
   ipcMain.handle('app:save-settings', async (_event, nextSettings: Partial<AppSettings>) => {
     const prev = settings;
-    settings = normalizeSettings(nextSettings);
+    // The settings form does not carry the appearance: keep the one set through overlay:set-appearance.
+    settings = normalizeSettings({ appearance: prev.appearance, ...nextSettings });
     if (settings.clientToken !== prev.clientToken) tokenRejected = false;
     await saveSettingsToDisk();
     applyLoginItemSettings();
@@ -569,6 +590,15 @@ function registerIpc() {
     }
     controlWindow?.webContents.send('overlay:settings-changed', settings);
     return settings.volume;
+  });
+
+  ipcMain.handle('overlay:set-appearance', async (_event, changes: Partial<OverlayAppearance>) => {
+    const patch = typeof changes === 'object' && changes !== null ? changes : {};
+    settings.appearance = normalizeAppearance({ ...settings.appearance, ...patch });
+    await saveSettingsToDisk();
+    if (isLocalServerRunning) setLocalServerAppearance(settings.appearance);
+    controlWindow?.webContents.send('overlay:settings-changed', settings);
+    return settings.appearance;
   });
 
   ipcMain.handle('overlay:set-size', async (_event, nextSize: number) => {
@@ -720,6 +750,7 @@ function setupAutoUpdater() {
     log.info(`update downloaded: v${info.version}`);
     const releaseNotes = normalizeReleaseNotes(info.releaseNotes as string | ReleaseNote[] | null);
     controlWindow?.webContents.send('update:downloaded', { version: info.version, releaseNotes });
+    revealForUpdate();
   });
 
   autoUpdater.on('error', (err) => {
